@@ -1,0 +1,83 @@
+/**
+ * Ports for outside services: messaging, email, the AI agent and the clock.
+ *
+ * The application layer depends only on these interfaces. Each has a real
+ * adapter (Linq, Resend, Anthropic, the system clock) and a fake one, so the
+ * whole product runs in tests and in the terminal simulator with no accounts,
+ * and a provider can be replaced by writing one new adapter.
+ */
+import type { FollowUpLevel } from '../domain/types.js';
+
+export interface SentMessage {
+  /** The provider's id for the message, if it gives one. */
+  providerMessageId: string | null;
+}
+
+/** Sends texts. Implemented by Linq in production. */
+export interface Messaging {
+  /** Sends a one-to-one text. `idempotencyKey` makes a retried send safe. */
+  sendText(to: string, body: string, idempotencyKey: string): Promise<SentMessage>;
+  /**
+   * Starts a group chat containing our number and `to`, with `body` as the
+   * opening message. Linq rejects links in a chat's first message, so `body`
+   * must be plain text. Returns the provider's chat id.
+   */
+  createGroupChat(to: string[], body: string, idempotencyKey: string): Promise<string>;
+}
+
+/** Sends the verification email. Implemented by Resend in production. */
+export interface EmailSender {
+  sendVerification(to: string, link: string): Promise<void>;
+}
+
+/** The source of "now". Faked in tests so hours pass instantly. */
+export interface Clock {
+  now(): Date;
+}
+
+/** One line of recent conversation shown to the agent. */
+export interface TranscriptLine {
+  from: 'user' | 'moots';
+  body: string;
+  at: Date;
+}
+
+/** Why the agent is being run. */
+export type AgentTrigger =
+  /** The user just sent this text. */
+  | { kind: 'inbound'; text: string }
+  /** The user has not answered moots' last text; write one short nudge. */
+  | { kind: 'nudge' };
+
+export interface AgentTurn {
+  now: Date;
+  /** Everything the agent may know about this user, as JSON-serializable data. */
+  state: Record<string, unknown>;
+  transcript: TranscriptLine[];
+  trigger: AgentTrigger;
+}
+
+export interface AgentReply {
+  /** The texts to send, in order. Usually one. Empty means say nothing. */
+  messages: string[];
+  followUpLevel: FollowUpLevel;
+}
+
+/**
+ * Runs a tool the agent asked for and returns a JSON-serializable result that
+ * the agent reads. Supplied by the application layer, which is where the
+ * consequences (database writes, emails, invites) actually happen.
+ */
+export type ToolExecutor = (name: string, input: unknown) => Promise<unknown>;
+
+/** The AI that reads a text and decides what to say and do. */
+export interface Agent {
+  runTurn(turn: AgentTurn, executeTool: ToolExecutor): Promise<AgentReply>;
+}
+
+/** Minimal structured logger, satisfied by pino. */
+export interface Logger {
+  info(obj: object, msg?: string): void;
+  warn(obj: object, msg?: string): void;
+  error(obj: object, msg?: string): void;
+}

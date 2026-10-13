@@ -1,0 +1,233 @@
+/**
+ * The storage port: everything the application layer needs from the database.
+ *
+ * Use cases call these methods and never write SQL. The one implementation is
+ * `adapters/db/store.ts` (Postgres through Drizzle). Tests and the simulator
+ * use that same implementation on an in-process Postgres, so there is no
+ * hand-written fake to drift out of sync with the real queries.
+ */
+import type { ActivityId } from '../domain/activities.js';
+import type {
+  Candidate,
+  FollowUpLevel,
+  Interests,
+  Invite,
+  InviteStatus,
+  Job,
+  MeetupRequest,
+  Message,
+  MessageDirection,
+  MessageKind,
+  RequestStatus,
+  User,
+} from '../domain/types.js';
+
+export interface UserStore {
+  findById(id: string): Promise<User | null>;
+  findByPhone(phone: string): Promise<User | null>;
+  /** Returns the existing user for `phone`, or creates a bare record for it. */
+  findOrCreateByPhone(phone: string, at: Date): Promise<{ user: User; created: boolean }>;
+  /** The verified account holding `email`, if any. */
+  findByEmail(email: string): Promise<User | null>;
+  update(
+    id: string,
+    patch: Partial<
+      Pick<
+        User,
+        | 'firstName'
+        | 'email'
+        | 'emailVerifiedAt'
+        | 'onboardingStep'
+        | 'optedOutAt'
+        | 'skillLevel'
+        | 'homeArea'
+        | 'availability'
+      >
+    >,
+  ): Promise<User>;
+  getInterests(userId: string): Promise<Interests>;
+  /** Replaces the user's interests with exactly these. */
+  setInterests(userId: string, interests: Interests): Promise<void>;
+}
+
+export interface Verification {
+  id: string;
+  userId: string;
+  email: string;
+  expiresAt: Date;
+  usedAt: Date | null;
+}
+
+export interface VerificationStore {
+  create(v: {
+    userId: string;
+    email: string;
+    tokenHash: string;
+    expiresAt: Date;
+    createdAt: Date;
+  }): Promise<void>;
+  findByTokenHash(tokenHash: string): Promise<Verification | null>;
+  /** The newest link sent to this user that has not been used. */
+  latestPendingForUser(userId: string): Promise<Verification | null>;
+  countCreatedSince(userId: string, since: Date): Promise<number>;
+  markUsed(id: string, at: Date): Promise<void>;
+  /** Kills every unused link for a user, so only the newest one works. */
+  expireAllForUser(userId: string, at: Date): Promise<void>;
+}
+
+export interface NewMessage {
+  userId: string;
+  direction: MessageDirection;
+  kind: MessageKind;
+  body: string;
+  followUpLevel?: FollowUpLevel;
+  requestId?: string | null;
+  providerMessageId?: string | null;
+  createdAt: Date;
+}
+
+export interface MessageStore {
+  insert(message: NewMessage): Promise<Message>;
+  findById(id: string): Promise<Message | null>;
+  /** The most recent messages for a user, oldest first. */
+  recent(userId: string, limit: number): Promise<Message[]>;
+  /** The newest message of any direction, used to tell whether a nudge is still relevant. */
+  latest(userId: string): Promise<Message | null>;
+}
+
+export interface NewRequest {
+  requesterId: string;
+  activity: ActivityId;
+  spots: number;
+  startsAt: Date;
+  location: string;
+  note: string | null;
+  expiresAt: Date;
+  createdAt: Date;
+}
+
+/** The outcome of someone saying yes to an invite. */
+export type AcceptResult =
+  /** They got a spot. `filled` is true if that was the last one. */
+  | { outcome: 'accepted'; filled: boolean }
+  /** Every spot was already taken. */
+  | { outcome: 'full' }
+  /** The request is no longer open (cancelled, expired or already settled). */
+  | { outcome: 'closed' };
+
+export interface RequestStore {
+  create(request: NewRequest): Promise<MeetupRequest>;
+  findById(id: string): Promise<MeetupRequest | null>;
+  listOpenByRequester(userId: string): Promise<MeetupRequest[]>;
+  /**
+   * Moves a request out of `open`. Returns false if it was not open, which
+   * makes closing safe to attempt from two places at once.
+   */
+  close(id: string, status: Exclude<RequestStatus, 'open'>, at: Date): Promise<boolean>;
+  setGroupChat(id: string, groupChatId: string): Promise<void>;
+}
+
+export interface InviteWithRequest {
+  invite: Invite;
+  request: MeetupRequest;
+  requesterFirstName: string | null;
+}
+
+export interface InviteStore {
+  createMany(requestId: string, userIds: string[], wave: number, sentAt: Date): Promise<void>;
+  listForRequest(requestId: string): Promise<Invite[]>;
+  /** Invites this user has not answered, on requests that are still open. */
+  listOpenForUser(userId: string): Promise<InviteWithRequest[]>;
+  find(requestId: string, userId: string): Promise<Invite | null>;
+  /**
+   * People who could still be invited to this request: verified, interested in
+   * its activity, not opted out, not the requester, not already invited.
+   * `since` is the start of the rolling window used to count recent invites.
+   */
+  findCandidates(requestId: string, since: Date): Promise<Candidate[]>;
+  /**
+   * Awards a spot if one is left. Runs in one transaction with the request row
+   * locked, so two people saying yes at once cannot both take the last spot.
+   */
+  accept(requestId: string, userId: string, at: Date): Promise<AcceptResult>;
+  setStatus(requestId: string, userId: string, status: InviteStatus, at: Date): Promise<void>;
+  /** Marks every unanswered invite on a request as missed. */
+  markUnansweredMissed(requestId: string): Promise<void>;
+}
+
+export interface Checkin {
+  requestId: string;
+  userId: string;
+  attended: boolean | null;
+}
+
+/** Post-meetup "did it happen?" records. The source of the show-up rate. */
+export interface CheckinStore {
+  createMany(requestId: string, userIds: string[], askedAt: Date): Promise<void>;
+  /** Check-ins this user has been asked about and not answered, newest first. */
+  listPendingForUser(userId: string): Promise<Checkin[]>;
+  answer(requestId: string, userId: string, attended: boolean, at: Date): Promise<boolean>;
+}
+
+export interface NewJob {
+  kind: string;
+  payload: unknown;
+  runAt: Date;
+  lockKey?: string | null;
+}
+
+export interface JobStore {
+  enqueue(job: NewJob): Promise<string>;
+  /** Claims up to `limit` due jobs so no other worker picks them up. */
+  claimDue(now: Date, limit: number): Promise<Job[]>;
+  complete(id: string, at: Date): Promise<void>;
+  /** Records a failure. With `retryAt` the job runs again; without, it is marked failed. */
+  fail(id: string, error: string, retryAt: Date | null, at: Date): Promise<void>;
+  /** Cancels pending jobs of one kind for one lock key. Returns how many. */
+  cancel(kind: string, lockKey: string, at: Date): Promise<number>;
+  /** Moves a claimed job to a later time without counting it as a failure. */
+  reschedule(id: string, runAt: Date): Promise<void>;
+}
+
+export interface InboxStore {
+  /**
+   * Records a provider event. Returns false if this event id was already
+   * stored, which is how duplicate webhook deliveries are dropped.
+   */
+  insertIfNew(eventId: string, payload: unknown, at: Date): Promise<boolean>;
+}
+
+export interface Flag {
+  id: string;
+  userId: string | null;
+  reason: string;
+  detail: string;
+  createdAt: Date;
+}
+
+/** Things that need a human: reports, failures, anything the AI could not handle. */
+export interface FlagStore {
+  create(flag: { userId: string | null; reason: string; detail: string; at: Date }): Promise<void>;
+  listOpen(): Promise<Flag[]>;
+}
+
+export interface Metrics {
+  users: { total: number; verified: number; onboarded: number; optedOut: number };
+  requests: Record<RequestStatus, number>;
+  invites: Record<InviteStatus, number>;
+  checkins: { asked: number; answered: number; attended: number };
+  openFlags: number;
+}
+
+export interface Store {
+  users: UserStore;
+  verifications: VerificationStore;
+  messages: MessageStore;
+  requests: RequestStore;
+  invites: InviteStore;
+  checkins: CheckinStore;
+  jobs: JobStore;
+  inbox: InboxStore;
+  flags: FlagStore;
+  metrics(): Promise<Metrics>;
+}

@@ -1,0 +1,146 @@
+/**
+ * One-to-one conversations: handling an inbound text and sending a nudge.
+ *
+ * `handleInbound` is the entry point for everything a user says. It is run by
+ * the `inbound` job, one at a time per phone number, so two quick texts from
+ * the same person are always handled in order.
+ */
+import type { User } from '../domain/types.js';
+import type { AgentReply, AgentTrigger } from '../ports/services.js';
+import { buildTurn } from './agentContext.js';
+import * as copy from './copy.js';
+import type { Deps } from './deps.js';
+import { conversationLock, JOB_KINDS, type InboundPayload } from './jobs.js';
+import { optBackIn, optOut } from './onboarding.js';
+import { sendText } from './outbox.js';
+import { createToolExecutor } from './tools.js';
+
+/**
+ * Words that stop texts immediately, checked by code before the AI sees the
+ * message. Opt-out has to work every time, including when the AI is down.
+ */
+const STOP_WORDS = new Set(['stop', 'stopall', 'unsubscribe', 'quit', 'end']);
+
+/**
+ * When a reply to this user stops being useful: the soonest closing time
+ * among their open requests and open invites. Used to shorten level 2 nudges.
+ */
+async function replyDeadline(deps: Deps, user: User): Promise<Date | null> {
+  const [requests, invites] = await Promise.all([
+    deps.store.requests.listOpenByRequester(user.id),
+    deps.store.invites.listOpenForUser(user.id),
+  ]);
+  const times = [...requests, ...invites.map((i) => i.request)].map((r) => r.expiresAt.getTime());
+  return times.length > 0 ? new Date(Math.min(...times)) : null;
+}
+
+/**
+ * Runs the AI for one turn and sends what it wrote.
+ * @param idempotencyBase Unique to this turn and stable across a retry of it.
+ */
+async function runAgentAndReply(
+  deps: Deps,
+  user: User,
+  trigger: AgentTrigger,
+  idempotencyBase: string,
+): Promise<void> {
+  let reply: AgentReply;
+  try {
+    const turn = await buildTurn(deps, user, trigger);
+    reply = await deps.agent.runTurn(turn, createToolExecutor(deps, user.id));
+  } catch (error) {
+    deps.log.error({ userId: user.id, err: String(error) }, 'agent turn failed');
+    await deps.store.flags.create({
+      userId: user.id,
+      reason: 'agent failure',
+      detail: String(error),
+      at: deps.clock.now(),
+    });
+    // A nudge that fails is simply skipped; an unanswered user text is not.
+    if (trigger.kind === 'nudge') return;
+    reply = { messages: [copy.SOMETHING_BROKE], followUpLevel: 0 };
+  }
+
+  // A tool may have changed the user during the turn (opting out, for one).
+  const current = (await deps.store.users.findById(user.id)) ?? user;
+  const deadline = await replyDeadline(deps, current);
+  const isNudge = trigger.kind === 'nudge';
+
+  for (const [index, body] of reply.messages.entries()) {
+    const isLast = index === reply.messages.length - 1;
+    await sendText(deps, current, body, {
+      kind: isNudge ? 'nudge' : 'agent',
+      // The follow-up level belongs to the last text of a turn. A nudge is
+      // never itself nudged: one nudge per unanswered text.
+      level: isLast && !isNudge ? reply.followUpLevel : 0,
+      deadline,
+      idempotencyKey: `${idempotencyBase}:${index}`,
+      // Lets the confirmation through when the AI opted the user out this turn.
+      force: current.optedOutAt !== null && !isNudge,
+    });
+  }
+}
+
+/** Handles one text from a user. Run by the `inbound` job. */
+export async function handleInbound(deps: Deps, event: InboundPayload): Promise<void> {
+  // moots stays quiet in group chats after its intro, so there is nothing to do.
+  if (event.isGroup) return;
+
+  const now = deps.clock.now();
+  const { store } = deps;
+  const found = await store.users.findOrCreateByPhone(event.phone, now);
+  let user = found.user;
+
+  await store.messages.insert({
+    userId: user.id,
+    direction: 'inbound',
+    kind: 'user',
+    body: event.text,
+    createdAt: now,
+  });
+  // They answered, so whatever nudge was pending is no longer needed.
+  await store.jobs.cancel(JOB_KINDS.nudge, conversationLock(user.phone), now);
+
+  const word = event.text
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z]/g, '');
+  if (STOP_WORDS.has(word)) {
+    user = await optOut(deps, user);
+    await sendText(deps, user, copy.OPTED_OUT, {
+      kind: 'template',
+      force: true,
+      idempotencyKey: `optout:${event.eventId}`,
+    });
+    return;
+  }
+
+  // Texting again after opting out is how a user comes back.
+  if (user.optedOutAt) user = await optBackIn(deps, user);
+
+  await runAgentAndReply(
+    deps,
+    user,
+    { kind: 'inbound', text: event.text },
+    `reply:${event.eventId}`,
+  );
+}
+
+/**
+ * Sends a nudge for an unanswered text, if it is still unanswered. Run by the
+ * `nudge` job at the time `domain/followUp.ts` computed.
+ */
+export async function handleNudge(deps: Deps, messageId: string): Promise<void> {
+  const { store } = deps;
+  const message = await store.messages.findById(messageId);
+  if (!message) return;
+  const user = await store.users.findById(message.userId);
+  if (!user || user.optedOutAt) return;
+
+  // Nudge jobs are cancelled when the user replies or moots says something
+  // newer, but this check makes the rule hold even if a cancel was missed.
+  const latest = await store.messages.latest(user.id);
+  if (latest?.id !== message.id) return;
+
+  await runAgentAndReply(deps, user, { kind: 'nudge' }, `nudge:${messageId}`);
+}

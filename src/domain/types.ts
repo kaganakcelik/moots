@@ -1,0 +1,115 @@
+/**
+ * Core data shapes shared by every layer.
+ *
+ * These are plain types with no behavior and no dependency on the database
+ * library, so the domain and application layers can be read and tested
+ * without knowing how anything is stored.
+ */
+import type { ActivityId } from './activities.js';
+
+/** Where a user is in the getting-started flow. `active` means onboarding is done. */
+export type OnboardingStep =
+  'awaiting_name' | 'awaiting_email' | 'awaiting_verification' | 'awaiting_interests' | 'active';
+
+/**
+ * How urgently moots should nudge if a text it sent goes unanswered.
+ * 0 = never nudge, 1 = nudge after a long wait, 2 = nudge soon.
+ * See docs/follow-up-levels.md.
+ */
+export type FollowUpLevel = 0 | 1 | 2;
+
+export interface User {
+  id: string;
+  /** E.164 phone number, e.g. +15125550123. The user's identity. */
+  phone: string;
+  firstName: string | null;
+  /** Set only once the address has been verified. */
+  email: string | null;
+  emailVerifiedAt: Date | null;
+  onboardingStep: OnboardingStep;
+  optedOutAt: Date | null;
+  /** The three fields below are asked for later, right before a first match. */
+  skillLevel: string | null;
+  homeArea: string | null;
+  availability: string | null;
+  createdAt: Date;
+}
+
+export interface Interests {
+  /** Activities from the fixed list. */
+  activities: ActivityId[];
+  /** Things the user named that are not on the list, kept as typed. */
+  other: string[];
+}
+
+export type MessageDirection = 'inbound' | 'outbound';
+
+/** Who wrote an outbound text: the AI, a fixed template, or a nudge. */
+export type MessageKind = 'user' | 'agent' | 'template' | 'invite' | 'nudge';
+
+export interface Message {
+  id: string;
+  userId: string;
+  direction: MessageDirection;
+  kind: MessageKind;
+  body: string;
+  followUpLevel: FollowUpLevel;
+  /** The request this text is about, if any. Lets a nudge check the request is still live. */
+  requestId: string | null;
+  createdAt: Date;
+}
+
+/**
+ * open: still looking for people.
+ * filled: every spot taken, group chat created.
+ * partial: closed with some but not all spots taken, group chat created.
+ * unfilled: closed with nobody.
+ * cancelled: the requester called it off.
+ */
+export type RequestStatus = 'open' | 'filled' | 'partial' | 'unfilled' | 'cancelled';
+
+export interface MeetupRequest {
+  id: string;
+  requesterId: string;
+  activity: ActivityId;
+  /** How many other people the requester wants. */
+  spots: number;
+  startsAt: Date;
+  location: string;
+  note: string | null;
+  status: RequestStatus;
+  /** When moots stops looking and settles with whoever said yes. */
+  expiresAt: Date;
+  groupChatId: string | null;
+  createdAt: Date;
+}
+
+/** missed: the request closed before this person answered. */
+export type InviteStatus = 'sent' | 'accepted' | 'declined' | 'missed';
+
+export interface Invite {
+  id: string;
+  requestId: string;
+  userId: string;
+  wave: number;
+  status: InviteStatus;
+  sentAt: Date;
+  respondedAt: Date | null;
+}
+
+/** A user who could be invited to a request, with what matching needs to rank them. */
+export interface Candidate {
+  userId: string;
+  invitesLast24h: number;
+  lastInvitedAt: Date | null;
+}
+
+export interface Job {
+  id: string;
+  kind: string;
+  payload: unknown;
+  /** Jobs sharing a lock key never run at the same time (one user's texts stay in order). */
+  lockKey: string | null;
+  runAt: Date;
+  attempts: number;
+}

@@ -1,0 +1,54 @@
+/**
+ * The kinds of background job and the data each carries.
+ *
+ * Use cases enqueue jobs through these helpers so that a job's name and
+ * payload shape are defined in exactly one place. The worker
+ * (`jobs/worker.ts`) reads the same definitions to dispatch them.
+ */
+import { z } from 'zod';
+
+/** A text that arrived from the messaging provider and has not been handled yet. */
+export const InboundPayload = z.object({
+  phone: z.string(),
+  text: z.string(),
+  isGroup: z.boolean(),
+  eventId: z.string(),
+});
+export type InboundPayload = z.infer<typeof InboundPayload>;
+
+/** A nudge for one unanswered outbound message. */
+export const NudgePayload = z.object({ messageId: z.string() });
+/** The next wave of invites for a request. */
+export const WavePayload = z.object({ requestId: z.string(), wave: z.number().int() });
+/** Stop looking and settle a request with whoever said yes. */
+export const SettlePayload = z.object({ requestId: z.string() });
+/** Ask everyone in a meetup whether it happened. */
+export const CheckinPayload = z.object({ requestId: z.string() });
+
+export const JOB_KINDS = {
+  inbound: 'inbound',
+  nudge: 'nudge',
+  wave: 'wave',
+  settle: 'settle',
+  checkin: 'checkin',
+} as const;
+
+/**
+ * The lock key for everything that touches one person's conversation.
+ *
+ * Inbound texts and nudges for the same phone share it, so they are handled
+ * strictly one at a time and in order. Keyed by phone, not user id, because
+ * the first text arrives before a user record exists.
+ */
+export function conversationLock(phone: string): string {
+  return `phone:${phone}`;
+}
+
+/**
+ * The lock key for everything that acts on one request: its invite waves, its
+ * settlement and its check-in. Sharing it means a wave can never run at the
+ * same moment the request is being closed.
+ */
+export function requestLock(requestId: string): string {
+  return `request:${requestId}`;
+}

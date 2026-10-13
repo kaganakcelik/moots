@@ -1,0 +1,121 @@
+/**
+ * Runs the tools the AI asks for.
+ *
+ * This is the boundary where the AI's intent becomes an action. Every call is
+ * validated against the tool's schema, executed by a use case that enforces
+ * the real rules, and answered with a plain result the AI reads. Nothing here
+ * trusts the AI: a wrong or malicious input gets an error result, never an
+ * unchecked write.
+ */
+import { USAGE_EXAMPLE } from './copy.js';
+import type { Deps } from './deps.js';
+import * as onboarding from './onboarding.js';
+import * as requests from './requests.js';
+import { isToolName, TOOLS, type ToolInput, type ToolName } from '../agent/tools.js';
+import type { User } from '../domain/types.js';
+import type { ToolExecutor } from '../ports/services.js';
+
+type Handlers = {
+  [N in ToolName]: (deps: Deps, user: User, input: ToolInput<N>) => Promise<unknown>;
+};
+
+const handlers: Handlers = {
+  set_name: (deps, user, input) => onboarding.setName(deps, user, input.first_name),
+
+  submit_email: (deps, user, input) => onboarding.submitEmail(deps, user, input.email),
+
+  resend_verification: (deps, user) => onboarding.resendVerification(deps, user),
+
+  async set_interests(deps, user, input) {
+    const result = await onboarding.setInterests(deps, user, input);
+    if (!result.ok || !result.onboardingJustCompleted) return result;
+    // Onboarding ends with exactly one usage example, then moots goes quiet.
+    return {
+      ...result,
+      instruction:
+        'Onboarding is complete. Send the usage example below as your reply, at follow-up level 0.' +
+        (deps.tosUrl ? ' Add the terms link on its own line after it.' : ''),
+      usage_example: USAGE_EXAMPLE,
+      ...(deps.tosUrl ? { terms_link: deps.tosUrl } : {}),
+    };
+  },
+
+  async create_request(deps, user, input) {
+    const startsAt = new Date(input.starts_at);
+    if (Number.isNaN(startsAt.getTime())) return { ok: false, reason: 'invalid_starts_at' };
+    return requests.createRequest(deps, user, {
+      activity: input.activity,
+      spots: input.people_needed,
+      startsAt,
+      location: input.location,
+      note: input.note ?? null,
+    });
+  },
+
+  cancel_request: (deps, user, input) => requests.cancelRequest(deps, user, input.request_id),
+
+  respond_to_invite: (deps, user, input) =>
+    requests.respondToInvite(deps, user, input.request_id, input.accept),
+
+  report_checkin: (deps, user, input) =>
+    requests.answerCheckin(deps, user, input.request_id, input.attended),
+
+  update_profile: (deps, user, input) =>
+    onboarding.updateProfile(deps, user, {
+      firstName: input.first_name,
+      skillLevel: input.skill_level,
+      homeArea: input.home_area,
+      availability: input.availability,
+    }),
+
+  async opt_out(deps, user) {
+    await onboarding.optOut(deps, user);
+    return { ok: true };
+  },
+
+  async flag_for_human(deps, user, input) {
+    await deps.store.flags.create({
+      userId: user.id,
+      reason: input.reason,
+      detail: input.detail,
+      at: deps.clock.now(),
+    });
+    return { ok: true };
+  },
+};
+
+/**
+ * Returns the function the agent uses to run tools on behalf of one user.
+ *
+ * The user is re-read before every call because an earlier tool in the same
+ * turn may have changed them (setting a name advances the onboarding step).
+ * Failures become error results rather than exceptions so the AI can recover
+ * or apologize; the underlying error is logged for us.
+ */
+export function createToolExecutor(deps: Deps, userId: string): ToolExecutor {
+  return async (name, input) => {
+    if (!isToolName(name)) return { ok: false, reason: 'unknown_tool' };
+
+    const parsed = TOOLS[name].input.safeParse(input);
+    if (!parsed.success) {
+      return {
+        ok: false,
+        reason: 'invalid_input',
+        problems: parsed.error.issues.map((i) => i.message),
+      };
+    }
+
+    const user = await deps.store.users.findById(userId);
+    if (!user) return { ok: false, reason: 'unknown_user' };
+
+    try {
+      const handler = handlers[name] as (d: Deps, u: User, i: unknown) => Promise<unknown>;
+      const result = await handler(deps, user, parsed.data);
+      deps.log.info({ userId, tool: name, result }, 'tool executed');
+      return result;
+    } catch (error) {
+      deps.log.error({ userId, tool: name, err: String(error) }, 'tool failed');
+      return { ok: false, reason: 'internal_error' };
+    }
+  };
+}

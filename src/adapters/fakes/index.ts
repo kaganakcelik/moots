@@ -1,0 +1,121 @@
+/**
+ * In-memory stand-ins for the outside services.
+ *
+ * Used by tests and by the terminal simulator. They record what the
+ * application asked for (texts, group chats, emails) so a test can assert on
+ * it, and they let time be moved by hand.
+ */
+import { randomUUID } from 'node:crypto';
+import type {
+  Agent,
+  AgentReply,
+  AgentTurn,
+  Clock,
+  EmailSender,
+  Logger,
+  Messaging,
+  SentMessage,
+  ToolExecutor,
+} from '../../ports/services.js';
+
+export interface RecordedText {
+  to: string;
+  body: string;
+}
+
+export interface RecordedGroup {
+  id: string;
+  to: string[];
+  body: string;
+}
+
+/** Records texts and group chats instead of sending them. */
+export class FakeMessaging implements Messaging {
+  readonly texts: RecordedText[] = [];
+  readonly groups: RecordedGroup[] = [];
+  /** Called for every text and group, e.g. to print it in the simulator. */
+  onSend: ((event: RecordedText | RecordedGroup) => void) | null = null;
+  private readonly seenKeys = new Set<string>();
+
+  sendText(to: string, body: string, idempotencyKey: string): Promise<SentMessage> {
+    // Mirrors the real provider: a repeated key is accepted but not re-sent.
+    if (!this.seenKeys.has(idempotencyKey)) {
+      this.seenKeys.add(idempotencyKey);
+      const text = { to, body };
+      this.texts.push(text);
+      this.onSend?.(text);
+    }
+    return Promise.resolve({ providerMessageId: randomUUID() });
+  }
+
+  createGroupChat(to: string[], body: string, idempotencyKey: string): Promise<string> {
+    const existing = this.groups.find((g) => g.id === idempotencyKey);
+    if (existing) return Promise.resolve(existing.id);
+    const group = { id: idempotencyKey, to, body };
+    this.groups.push(group);
+    this.onSend?.(group);
+    return Promise.resolve(group.id);
+  }
+
+  /** Every text sent to one number, in order. */
+  textsTo(phone: string): string[] {
+    return this.texts.filter((t) => t.to === phone).map((t) => t.body);
+  }
+
+  lastTextTo(phone: string): string | undefined {
+    return this.textsTo(phone).at(-1);
+  }
+}
+
+/** Records verification links instead of emailing them. */
+export class FakeEmail implements EmailSender {
+  readonly sent: { to: string; link: string }[] = [];
+  onSend: ((email: { to: string; link: string }) => void) | null = null;
+
+  sendVerification(to: string, link: string): Promise<void> {
+    const email = { to, link };
+    this.sent.push(email);
+    this.onSend?.(email);
+    return Promise.resolve();
+  }
+
+  /** The token from the most recent link sent to an address. */
+  lastTokenFor(address: string): string | undefined {
+    const link = this.sent.findLast((e) => e.to === address)?.link;
+    return link?.slice(link.lastIndexOf('/') + 1);
+  }
+}
+
+/** A clock that only moves when told to. */
+export class FakeClock implements Clock {
+  constructor(private current: Date) {}
+
+  now(): Date {
+    return new Date(this.current);
+  }
+
+  advance(ms: number): void {
+    this.current = new Date(this.current.getTime() + ms);
+  }
+
+  set(date: Date): void {
+    this.current = new Date(date);
+  }
+}
+
+export const systemClock: Clock = { now: () => new Date() };
+
+/**
+ * An agent driven by a function instead of a model, so use cases can be
+ * tested deterministically. The function plays the AI: it reads the turn, may
+ * call tools, and returns the reply.
+ */
+export class ScriptedAgent implements Agent {
+  constructor(public script: (turn: AgentTurn, tool: ToolExecutor) => Promise<AgentReply>) {}
+
+  runTurn(turn: AgentTurn, executeTool: ToolExecutor): Promise<AgentReply> {
+    return this.script(turn, executeTool);
+  }
+}
+
+export const silentLogger: Logger = { info() {}, warn() {}, error() {} };

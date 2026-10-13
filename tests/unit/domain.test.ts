@@ -1,0 +1,175 @@
+import { describe, expect, it } from 'vitest';
+import { nudgeTime, type NudgeRules } from '../../src/domain/followUp.js';
+import { requestExpiry, selectWave } from '../../src/domain/matching.js';
+import { deferPastQuietHours, describeWhen, isQuietTime } from '../../src/domain/time.js';
+import type { Candidate } from '../../src/domain/types.js';
+import { parseUtEmail } from '../../src/domain/utEmail.js';
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const TZ = 'America/Chicago';
+const QUIET = { start: 23, end: 8, timeZone: TZ };
+
+/** Builds an instant from an Austin wall-clock time in October (UTC-5). */
+const austin = (iso: string) => new Date(`${iso}-05:00`);
+
+describe('parseUtEmail', () => {
+  it.each([
+    ['abc123@my.utexas.edu', 'abc123@my.utexas.edu'],
+    ['abc123@eid.utexas.edu', 'abc123@eid.utexas.edu'],
+    ['jane@utexas.edu', 'jane@utexas.edu'],
+    ['jane@cs.utexas.edu', 'jane@cs.utexas.edu'],
+    ['Jane.Doe@UTEXAS.EDU', 'jane.doe@utexas.edu'],
+    ['its jane@utexas.edu thanks', 'jane@utexas.edu'],
+    ['my email is jane@austin.utexas.edu.', 'jane@austin.utexas.edu'],
+  ])('accepts %s', (input, expected) => {
+    expect(parseUtEmail(input)).toEqual({ ok: true, email: expected });
+  });
+
+  it.each([
+    'jane@fakeutexas.edu',
+    'jane@utexas.edu.gmail.com',
+    'jane@gmail.com',
+    'jane@utexas.com',
+    'jane@notutexas.edu',
+  ])('rejects %s as not UT', (input) => {
+    expect(parseUtEmail(input)).toEqual({ ok: false, reason: 'not_ut' });
+  });
+
+  it('reports when there is no address at all', () => {
+    expect(parseUtEmail('idk')).toEqual({ ok: false, reason: 'no_email' });
+  });
+});
+
+describe('quiet hours', () => {
+  it('covers 11pm to 8am local', () => {
+    expect(isQuietTime(austin('2026-10-12T22:59:00'), QUIET)).toBe(false);
+    expect(isQuietTime(austin('2026-10-12T23:00:00'), QUIET)).toBe(true);
+    expect(isQuietTime(austin('2026-10-13T03:00:00'), QUIET)).toBe(true);
+    expect(isQuietTime(austin('2026-10-13T07:59:00'), QUIET)).toBe(true);
+    expect(isQuietTime(austin('2026-10-13T08:00:00'), QUIET)).toBe(false);
+  });
+
+  it('defers a late-night time to 8am the next morning', () => {
+    expect(deferPastQuietHours(austin('2026-10-12T23:30:00'), QUIET)).toEqual(
+      austin('2026-10-13T08:00:00'),
+    );
+    expect(deferPastQuietHours(austin('2026-10-13T03:15:00'), QUIET)).toEqual(
+      austin('2026-10-13T08:00:00'),
+    );
+  });
+
+  it('leaves a daytime time alone', () => {
+    const noon = austin('2026-10-12T12:00:00');
+    expect(deferPastQuietHours(noon, QUIET)).toEqual(noon);
+  });
+});
+
+describe('nudgeTime', () => {
+  const rules: NudgeRules = {
+    level1DelayMs: 6 * HOUR,
+    level2DelayMs: 15 * MINUTE,
+    minDelayMs: 3 * MINUTE,
+    quiet: QUIET,
+  };
+  const noon = austin('2026-10-12T12:00:00');
+
+  it('never nudges at level 0', () => {
+    expect(nudgeTime(0, noon, rules)).toBeNull();
+  });
+
+  it('nudges level 1 after 6 hours', () => {
+    expect(nudgeTime(1, noon, rules)).toEqual(austin('2026-10-12T18:00:00'));
+  });
+
+  it('nudges level 2 after 15 minutes', () => {
+    expect(nudgeTime(2, noon, rules)).toEqual(austin('2026-10-12T12:15:00'));
+  });
+
+  it('holds a nudge that would land overnight until morning', () => {
+    // Sent 9pm, due 3am, delivered 8am.
+    expect(nudgeTime(1, austin('2026-10-12T21:00:00'), rules)).toEqual(
+      austin('2026-10-13T08:00:00'),
+    );
+  });
+
+  it('shortens level 2 when the deadline is close', () => {
+    // 40 minutes left: wait a quarter of that.
+    const deadline = new Date(noon.getTime() + 40 * MINUTE);
+    expect(nudgeTime(2, noon, rules, deadline)).toEqual(new Date(noon.getTime() + 10 * MINUTE));
+  });
+
+  it('never shortens level 2 below the minimum', () => {
+    const deadline = new Date(noon.getTime() + 8 * MINUTE);
+    expect(nudgeTime(2, noon, rules, deadline)).toEqual(new Date(noon.getTime() + 3 * MINUTE));
+  });
+
+  it('skips a nudge that would land at or after the deadline', () => {
+    const deadline = new Date(noon.getTime() + 2 * MINUTE);
+    expect(nudgeTime(2, noon, rules, deadline)).toBeNull();
+    expect(nudgeTime(1, noon, rules, new Date(noon.getTime() + HOUR))).toBeNull();
+  });
+});
+
+describe('describeWhen', () => {
+  const now = austin('2026-10-12T15:00:00'); // a Monday
+
+  it('says tonight for this evening', () => {
+    expect(describeWhen(austin('2026-10-12T19:00:00'), now, TZ)).toBe('7pm tonight');
+  });
+  it('says today for this afternoon', () => {
+    expect(describeWhen(austin('2026-10-12T16:30:00'), now, TZ)).toBe('4:30pm today');
+  });
+  it('says tomorrow', () => {
+    expect(describeWhen(austin('2026-10-13T18:00:00'), now, TZ)).toBe('tomorrow at 6pm');
+  });
+  it('names the weekday further out', () => {
+    expect(describeWhen(austin('2026-10-17T10:00:00'), now, TZ)).toBe('sat at 10am');
+  });
+});
+
+describe('selectWave', () => {
+  const candidate = (userId: string, invitesLast24h = 0, last?: string): Candidate => ({
+    userId,
+    invitesLast24h,
+    lastInvitedAt: last ? new Date(last) : null,
+  });
+
+  it('takes at most the wave size', () => {
+    const all = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((id) => candidate(id));
+    expect(selectWave(all, 5, 2)).toHaveLength(5);
+  });
+
+  it('leaves out anyone at the daily invite cap', () => {
+    const picked = selectWave([candidate('a', 2), candidate('b', 1), candidate('c', 0)], 5, 2);
+    expect(picked.map((c) => c.userId)).toEqual(['b', 'c']);
+  });
+
+  it('asks people who have waited longest first', () => {
+    const picked = selectWave(
+      [
+        candidate('recent', 0, '2026-10-12T10:00:00Z'),
+        candidate('never'),
+        candidate('older', 0, '2026-10-10T10:00:00Z'),
+      ],
+      2,
+      2,
+    );
+    expect(picked.map((c) => c.userId)).toEqual(['never', 'older']);
+  });
+});
+
+describe('requestExpiry', () => {
+  const rules = { closeBeforeStartMs: 15 * MINUTE, minOpenMs: 20 * MINUTE };
+  const now = austin('2026-10-12T15:00:00');
+
+  it('closes shortly before a later start', () => {
+    expect(requestExpiry(austin('2026-10-12T19:00:00'), now, rules)).toEqual(
+      austin('2026-10-12T18:45:00'),
+    );
+  });
+
+  it('keeps a right-now request open for a minimum stretch', () => {
+    expect(requestExpiry(now, now, rules)).toEqual(austin('2026-10-12T15:20:00'));
+  });
+});

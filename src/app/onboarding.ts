@@ -1,0 +1,216 @@
+/**
+ * Getting a user started: name, UT email verification, interests.
+ *
+ * The flow is name -> email -> tap the emailed link -> interests -> one usage
+ * example -> quiet. The AI runs the conversation; these functions hold the
+ * rules and are the only things that change a user's onboarding step.
+ *
+ * Each returns a small result object rather than throwing for expected
+ * outcomes (a non-UT address, a link that expired), because the AI reads the
+ * result and explains it to the user in its own words.
+ */
+import { createHash, randomBytes } from 'node:crypto';
+import type { ActivityId } from '../domain/activities.js';
+import type { User } from '../domain/types.js';
+import { parseUtEmail } from '../domain/utEmail.js';
+import * as copy from './copy.js';
+import type { Deps } from './deps.js';
+import { sendText } from './outbox.js';
+
+/** Only the hash of a link token is ever stored. */
+function hashToken(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
+}
+
+/** Keeps the first word of whatever was given and tidies it into a first name. */
+function cleanFirstName(raw: string): string | null {
+  const word = raw.trim().split(/\s+/)[0] ?? '';
+  const letters = word.replace(/[^\p{L}'-]/gu, '').slice(0, 30);
+  if (letters.length === 0) return null;
+  return letters.charAt(0).toUpperCase() + letters.slice(1);
+}
+
+export type SetNameResult = { ok: true; firstName: string } | { ok: false; reason: 'invalid_name' };
+
+/** Saves the user's first name. This is the moment a bare record becomes a profile. */
+export async function setName(deps: Deps, user: User, rawName: string): Promise<SetNameResult> {
+  const firstName = cleanFirstName(rawName);
+  if (!firstName) return { ok: false, reason: 'invalid_name' };
+  await deps.store.users.update(user.id, {
+    firstName,
+    ...(user.onboardingStep === 'awaiting_name' ? { onboardingStep: 'awaiting_email' } : {}),
+  });
+  return { ok: true, firstName };
+}
+
+export type SubmitEmailResult =
+  | { ok: true; email: string }
+  | {
+      ok: false;
+      reason: 'no_email' | 'not_ut' | 'already_verified' | 'email_taken' | 'too_many_attempts';
+    };
+
+/**
+ * Checks an address against the UT rule and emails a verification link.
+ * Submitting a different address replaces the previous one; older links stop working.
+ */
+export async function submitEmail(
+  deps: Deps,
+  user: User,
+  rawEmail: string,
+): Promise<SubmitEmailResult> {
+  if (user.emailVerifiedAt) return { ok: false, reason: 'already_verified' };
+
+  const parsed = parseUtEmail(rawEmail);
+  if (!parsed.ok) return parsed;
+
+  const holder = await deps.store.users.findByEmail(parsed.email);
+  if (holder && holder.id !== user.id) return { ok: false, reason: 'email_taken' };
+
+  const now = deps.clock.now();
+  const { settings, store } = deps;
+  const recent = await store.verifications.countCreatedSince(
+    user.id,
+    new Date(now.getTime() - 60 * 60_000),
+  );
+  if (recent >= settings.maxVerificationEmailsPerHour) {
+    return { ok: false, reason: 'too_many_attempts' };
+  }
+
+  const token = randomBytes(32).toString('base64url');
+  await store.verifications.expireAllForUser(user.id, now);
+  await store.verifications.create({
+    userId: user.id,
+    email: parsed.email,
+    tokenHash: hashToken(token),
+    expiresAt: new Date(now.getTime() + settings.verificationTtlMs),
+    createdAt: now,
+  });
+  await deps.email.sendVerification(parsed.email, `${deps.publicBaseUrl}/verify/${token}`);
+
+  if (user.onboardingStep === 'awaiting_name' || user.onboardingStep === 'awaiting_email') {
+    await store.users.update(user.id, { onboardingStep: 'awaiting_verification' });
+  }
+  return { ok: true, email: parsed.email };
+}
+
+export type ResendResult = SubmitEmailResult | { ok: false; reason: 'nothing_to_resend' };
+
+/** Sends a fresh link to the address the user last gave. */
+export async function resendVerification(deps: Deps, user: User): Promise<ResendResult> {
+  const pending = await deps.store.verifications.latestPendingForUser(user.id);
+  if (!pending) return { ok: false, reason: 'nothing_to_resend' };
+  return submitEmail(deps, user, pending.email);
+}
+
+export type LinkStatus = 'valid' | 'invalid' | 'expired' | 'used';
+
+/**
+ * Reports whether a link could be confirmed, without confirming it.
+ *
+ * Opening the link must not verify the account: university mail scanners open
+ * every link in an email, so only the button press (`confirmVerification`)
+ * counts. This is what the GET page uses to decide what to show.
+ */
+export async function checkVerificationLink(deps: Deps, token: string): Promise<LinkStatus> {
+  const v = await deps.store.verifications.findByTokenHash(hashToken(token));
+  if (!v) return 'invalid';
+  if (v.usedAt) return 'used';
+  if (v.expiresAt.getTime() <= deps.clock.now().getTime()) return 'expired';
+  return 'valid';
+}
+
+export type ConfirmResult =
+  | { ok: true; alreadyVerified: boolean }
+  | { ok: false; reason: 'invalid' | 'expired' | 'email_taken' };
+
+/**
+ * Confirms a verification link (the button press) and, on first success,
+ * texts the user the interests question so they never have to come back and
+ * type anything.
+ */
+export async function confirmVerification(deps: Deps, token: string): Promise<ConfirmResult> {
+  const { store } = deps;
+  const v = await store.verifications.findByTokenHash(hashToken(token));
+  if (!v) return { ok: false, reason: 'invalid' };
+  // Pressing the button twice, or going back and pressing again, is still a success.
+  if (v.usedAt) return { ok: true, alreadyVerified: true };
+
+  const now = deps.clock.now();
+  if (v.expiresAt.getTime() <= now.getTime()) return { ok: false, reason: 'expired' };
+
+  const user = await store.users.findById(v.userId);
+  if (!user) return { ok: false, reason: 'invalid' };
+
+  // Re-checked here because someone else may have verified this address
+  // between the link being sent and the button being pressed.
+  const holder = await store.users.findByEmail(v.email);
+  if (holder && holder.id !== user.id) return { ok: false, reason: 'email_taken' };
+
+  await store.verifications.markUsed(v.id, now);
+  const verified = await store.users.update(user.id, {
+    email: v.email,
+    emailVerifiedAt: now,
+    onboardingStep: user.onboardingStep === 'active' ? 'active' : 'awaiting_interests',
+  });
+
+  if (verified.onboardingStep === 'awaiting_interests') {
+    await sendText(deps, verified, copy.interestsQuestion(verified.firstName), {
+      kind: 'template',
+      level: 1,
+      idempotencyKey: `verified:${v.id}`,
+    });
+  }
+  return { ok: true, alreadyVerified: false };
+}
+
+export type SetInterestsResult =
+  | { ok: true; onboardingJustCompleted: boolean }
+  | { ok: false; reason: 'not_verified' | 'nothing_given' };
+
+/** Replaces the user's interests. Completing this for the first time ends onboarding. */
+export async function setInterests(
+  deps: Deps,
+  user: User,
+  interests: { activities: ActivityId[]; other: string[] },
+): Promise<SetInterestsResult> {
+  if (!user.emailVerifiedAt) return { ok: false, reason: 'not_verified' };
+
+  const other = interests.other.map((o) => o.trim().toLowerCase().slice(0, 60)).filter(Boolean);
+  if (interests.activities.length === 0 && other.length === 0) {
+    return { ok: false, reason: 'nothing_given' };
+  }
+  await deps.store.users.setInterests(user.id, { activities: interests.activities, other });
+
+  const finishing = user.onboardingStep === 'awaiting_interests';
+  if (finishing) await deps.store.users.update(user.id, { onboardingStep: 'active' });
+  return { ok: true, onboardingJustCompleted: finishing };
+}
+
+/** Details asked for later, right before a first match, plus name corrections. */
+export async function updateProfile(
+  deps: Deps,
+  user: User,
+  patch: { firstName?: string; skillLevel?: string; homeArea?: string; availability?: string },
+): Promise<{ ok: true } | { ok: false; reason: 'invalid_name' }> {
+  const changes: Parameters<Deps['store']['users']['update']>[1] = {};
+  if (patch.firstName !== undefined) {
+    const firstName = cleanFirstName(patch.firstName);
+    if (!firstName) return { ok: false, reason: 'invalid_name' };
+    changes.firstName = firstName;
+  }
+  if (patch.skillLevel !== undefined) changes.skillLevel = patch.skillLevel.slice(0, 60);
+  if (patch.homeArea !== undefined) changes.homeArea = patch.homeArea.slice(0, 80);
+  if (patch.availability !== undefined) changes.availability = patch.availability.slice(0, 120);
+  if (Object.keys(changes).length > 0) await deps.store.users.update(user.id, changes);
+  return { ok: true };
+}
+
+/** Stops all texts to this user. Their data is kept so they can come back. */
+export async function optOut(deps: Deps, user: User): Promise<User> {
+  return deps.store.users.update(user.id, { optedOutAt: deps.clock.now() });
+}
+
+export async function optBackIn(deps: Deps, user: User): Promise<User> {
+  return deps.store.users.update(user.id, { optedOutAt: null });
+}

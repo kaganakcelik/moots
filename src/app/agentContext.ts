@@ -1,0 +1,83 @@
+/**
+ * Builds what the AI is told about a user at the start of each turn.
+ *
+ * The AI has no memory between turns. Everything it knows about who it is
+ * talking to comes from this snapshot plus the recent messages, both read
+ * fresh from the database, so it can never act on stale state.
+ */
+import type { User } from '../domain/types.js';
+import type { AgentTurn, AgentTrigger, TranscriptLine } from '../ports/services.js';
+import type { Deps } from './deps.js';
+import { summarizeRequest } from './requests.js';
+
+/** The user's profile and everything currently in flight for them. */
+export async function buildState(deps: Deps, user: User): Promise<Record<string, unknown>> {
+  const { store } = deps;
+  const [interests, pendingVerification, openRequests, openInvites, pendingCheckins] =
+    await Promise.all([
+      store.users.getInterests(user.id),
+      store.verifications.latestPendingForUser(user.id),
+      store.requests.listOpenByRequester(user.id),
+      store.invites.listOpenForUser(user.id),
+      store.checkins.listPendingForUser(user.id),
+    ]);
+
+  const myRequests = await Promise.all(
+    openRequests.map(async (request) => {
+      const invites = await store.invites.listForRequest(request.id);
+      return {
+        ...summarizeRequest(deps, request),
+        people_in_so_far: invites.filter((i) => i.status === 'accepted').length,
+        people_asked: invites.length,
+      };
+    }),
+  );
+
+  const checkins = (
+    await Promise.all(
+      pendingCheckins.map(async (c) => {
+        const request = await store.requests.findById(c.requestId);
+        return request ? summarizeRequest(deps, request) : null;
+      }),
+    )
+  ).filter((c) => c !== null);
+
+  return {
+    profile: {
+      first_name: user.firstName,
+      onboarding_step: user.onboardingStep,
+      email_verified: user.emailVerifiedAt !== null,
+      // Shown only while unverified, so the agent can say where the link went.
+      email_awaiting_verification: user.emailVerifiedAt
+        ? null
+        : (pendingVerification?.email ?? null),
+      interests: interests.activities,
+      other_interests: interests.other,
+      skill_level: user.skillLevel,
+      home_area: user.homeArea,
+      availability: user.availability,
+    },
+    my_open_requests: myRequests,
+    open_invites: openInvites.map(({ request, requesterFirstName }) => ({
+      ...summarizeRequest(deps, request),
+      from: requesterFirstName,
+    })),
+    pending_checkins: checkins,
+  };
+}
+
+/** Assembles a full turn: state, recent conversation and the reason for running. */
+export async function buildTurn(deps: Deps, user: User, trigger: AgentTrigger): Promise<AgentTurn> {
+  const recent = await deps.store.messages.recent(user.id, deps.settings.agentHistoryLimit);
+  const transcript: TranscriptLine[] = recent.map((m) => ({
+    from: m.direction === 'inbound' ? 'user' : 'moots',
+    body: m.body,
+    at: m.createdAt,
+  }));
+  return {
+    now: deps.clock.now(),
+    state: await buildState(deps, user),
+    transcript,
+    trigger,
+  };
+}
