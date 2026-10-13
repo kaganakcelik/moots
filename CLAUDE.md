@@ -9,7 +9,7 @@ The product succeeds only if matched people show up and come back. Fast, reliabl
 ```bash
 npm run check        # typecheck + lint + format check + tests. Run before finishing any change.
 npm test             # tests only
-npm run sim          # text moots from the terminal (needs ANTHROPIC_API_KEY)
+npm run sim          # text moots from the terminal (needs ANTHROPIC_API_KEY). Run it in several terminals to play several phones in one shared world.
 npm run eval         # sample messages against the real model. Costs a few cents per run.
 npm run linq:subscribe -- https://host   # create the Linq webhook; prints the signing secret once
 npm run db:generate  # after editing src/adapters/db/schema.ts

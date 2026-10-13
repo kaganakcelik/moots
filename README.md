@@ -26,12 +26,18 @@ npm run sim        # text moots from your terminal
 > hoops and running
 > /seed 6 basketball           add six onboarded hoopers
 > need 2 to hoop at greg tonight at 7
-> /as 101                      become one of the invited users
-> im in
-> /tick 10                     move time forward ten minutes
 ```
 
-Type `/help` for every command.
+Invites to the seeded users appear in your terminal as they go out.
+
+To play several people at once, run `npm run sim` again in another terminal. The first terminal holds the simulated world and every later one joins it as another phone, so a request typed in one window arrives as an invite in another. `npm run sim -- 101` joins as a specific phone, such as a seeded user.
+
+Useful to know:
+
+- Nothing is stored. The world lives in the first terminal and is gone when it closes.
+- Time follows the real clock. `/tick 10` jumps it forward for everyone.
+- Between 11pm and 8am moots holds invites and nudges, and the simulator says so. Use `/tick` to jump to daytime.
+- Type `/help` for every command.
 
 ## How it works
 
