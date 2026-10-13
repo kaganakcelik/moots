@@ -22,7 +22,7 @@ function fakeClient(responses: unknown[]) {
   const requests: Anthropic.MessageCreateParams[] = [];
   const client = {
     messages: {
-      parse: (params: Anthropic.MessageCreateParams) => {
+      create: (params: Anthropic.MessageCreateParams) => {
         // Snapshot the messages: the adapter keeps appending to the same array.
         requests.push({ ...params, messages: structuredClone(params.messages) });
         return Promise.resolve(responses[requests.length - 1]);
@@ -34,42 +34,41 @@ function fakeClient(responses: unknown[]) {
 
 const usage = { input_tokens: 10, output_tokens: 5, cache_read_input_tokens: 0 };
 
+const toolUse = (...calls: [id: string, name: string, input: unknown][]) => ({
+  stop_reason: 'tool_use',
+  usage,
+  content: calls.map(([id, name, input]) => ({ type: 'tool_use', id, name, input })),
+});
+
+const agentWith = (client: Pick<Anthropic, 'messages'>) =>
+  new AnthropicAgent({
+    model: 'claude-haiku-5-5',
+    timeZone: 'America/Chicago',
+    log: silentLogger,
+    client,
+  });
+
 describe('AnthropicAgent', () => {
-  it('runs requested tools, returns their results, and reads the final reply', async () => {
+  it('runs requested tools, returns their results, and reads the reply', async () => {
     const { client, requests } = fakeClient([
-      {
-        stop_reason: 'tool_use',
-        usage,
-        content: [
-          { type: 'tool_use', id: 'call-1', name: 'set_name', input: { first_name: 'Sam' } },
-          {
-            type: 'tool_use',
-            id: 'call-2',
-            name: 'submit_email',
-            input: { email: 's@utexas.edu' },
-          },
-        ],
-      },
-      {
-        stop_reason: 'end_turn',
-        usage,
-        content: [],
-        parsed_output: { messages: [' sent you a link, tap it '], follow_up_level: 2 },
-      },
+      toolUse(
+        ['call-1', 'set_name', { first_name: 'Sam' }],
+        ['call-2', 'submit_email', { email: 's@utexas.edu' }],
+      ),
+      toolUse([
+        'call-3',
+        'send_reply',
+        { messages: [' sent you a link, tap it '], follow_up_level: 2 },
+      ]),
     ]);
-    const agent = new AnthropicAgent({
-      model: 'claude-haiku-5-5',
-      timeZone: 'America/Chicago',
-      log: silentLogger,
-      client,
-    });
 
     const called: string[] = [];
-    const reply = await agent.runTurn(turn, (name) => {
+    const reply = await agentWith(client).runTurn(turn, (name) => {
       called.push(name);
       return Promise.resolve({ ok: true });
     });
 
+    // send_reply ends the turn inside the adapter; the application never sees it.
     expect(called).toEqual(['set_name', 'submit_email']);
     expect(reply).toEqual({ messages: ['sent you a link, tap it'], followUpLevel: 2 });
 
@@ -83,31 +82,60 @@ describe('AnthropicAgent', () => {
     expect(requests[0]!.model).toBe('claude-haiku-5-5');
   });
 
+  it('refuses a reply written alongside other tool calls, then accepts the rewrite', async () => {
+    const { client, requests } = fakeClient([
+      // The reply here was written before opt_out had a result.
+      toolUse(
+        ['call-1', 'opt_out', {}],
+        ['call-2', 'send_reply', { messages: ["you're opted out"], follow_up_level: 0 }],
+      ),
+      toolUse(['call-3', 'send_reply', { messages: ['done, opted out'], follow_up_level: 0 }]),
+    ]);
+
+    const called: string[] = [];
+    const reply = await agentWith(client).runTurn(turn, (name) => {
+      called.push(name);
+      return Promise.resolve({ ok: true });
+    });
+
+    expect(called).toEqual(['opt_out']);
+    expect(reply.messages).toEqual(['done, opted out']);
+    const results = requests[1]!.messages.at(-1)!.content as Anthropic.ToolResultBlockParam[];
+    expect(results[1]).toMatchObject({ tool_use_id: 'call-2', is_error: true });
+  });
+
+  it('sends plain text when the model answers without send_reply', async () => {
+    const question = {
+      stop_reason: 'end_turn',
+      usage,
+      content: [{ type: 'text', text: 'what time?' }],
+    };
+    const statement = {
+      stop_reason: 'end_turn',
+      usage,
+      content: [{ type: 'text', text: 'all good' }],
+    };
+
+    expect(
+      await agentWith(fakeClient([question]).client).runTurn(turn, () => Promise.resolve({})),
+    ).toEqual({ messages: ['what time?'], followUpLevel: 1 });
+    expect(
+      await agentWith(fakeClient([statement]).client).runTurn(turn, () => Promise.resolve({})),
+    ).toEqual({ messages: ['all good'], followUpLevel: 0 });
+  });
+
   it('fails the turn when the model refuses or runs out of tokens', async () => {
     const { client } = fakeClient([{ stop_reason: 'refusal', usage, content: [] }]);
-    const agent = new AnthropicAgent({
-      model: 'm',
-      timeZone: 'America/Chicago',
-      log: silentLogger,
-      client,
-    });
-    await expect(agent.runTurn(turn, () => Promise.resolve({}))).rejects.toThrow('refusal');
+    await expect(agentWith(client).runTurn(turn, () => Promise.resolve({}))).rejects.toThrow(
+      'refusal',
+    );
   });
 
   it('gives up on a turn that never stops calling tools', async () => {
-    const loop = {
-      stop_reason: 'tool_use',
-      usage,
-      content: [{ type: 'tool_use', id: 'c', name: 'opt_out', input: {} }],
-    };
-    const { client } = fakeClient(Array.from({ length: 10 }, () => loop));
-    const agent = new AnthropicAgent({
-      model: 'm',
-      timeZone: 'America/Chicago',
-      log: silentLogger,
-      client,
-    });
-    await expect(agent.runTurn(turn, () => Promise.resolve({}))).rejects.toThrow('round trips');
+    const { client } = fakeClient(Array.from({ length: 10 }, () => toolUse(['c', 'opt_out', {}])));
+    await expect(agentWith(client).runTurn(turn, () => Promise.resolve({}))).rejects.toThrow(
+      'round trips',
+    );
   });
 });
 

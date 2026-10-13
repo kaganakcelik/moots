@@ -10,7 +10,8 @@ The product succeeds only if matched people show up and come back. Fast, reliabl
 npm run check        # typecheck + lint + format check + tests. Run before finishing any change.
 npm test             # tests only
 npm run sim          # text moots from the terminal (needs ANTHROPIC_API_KEY)
-npm run eval         # sample messages against the real model. Costs money; ask before running.
+npm run eval         # sample messages against the real model. Costs a few cents per run.
+npm run linq:subscribe -- https://host   # create the Linq webhook; prints the signing secret once
 npm run db:generate  # after editing src/adapters/db/schema.ts
 npm run format       # prettier
 ```
@@ -61,6 +62,8 @@ Do not reopen these without the user asking. Reasons are in `docs/decisions/`.
 
 ## Current state
 
-Built and tested locally. Not yet run against the real Claude API, Linq, Resend or Supabase: no credentials were available during the build. `docs/known-issues.md` lists what to verify first; `docs/roadmap.md` has the order.
+As of 2026-10-13: the agent passes the full eval set on `claude-haiku-5-5` against the real API. Linq (sandbox account exists), Resend and Supabase have not been exercised yet. `docs/known-issues.md` lists what to verify; `docs/roadmap.md` has the order.
+
+The agent ends each turn by calling the `send_reply` tool. Do not switch it back to structured output: that made the model skip its other tools (see `docs/agent.md`).
 
 When working on the Claude integration, use the `claude-api` skill for current SDK usage rather than relying on memory.

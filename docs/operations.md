@@ -42,7 +42,7 @@ The server refuses to start if a required variable is missing, and names every p
 1. **Supabase.** Create a project. Copy the connection string from Project Settings → Database. Use the transaction pooler string (port 6543); the client is configured for it.
 2. **Resend.** Add the `bemoots.com` domain and the DNS records Resend shows. Create an API key.
 3. **Verification domain.** Point a subdomain such as `go.bemoots.com` at the host. A link on your own domain is far less likely to look like phishing.
-4. **Linq.** Get the API key and number. Create a webhook subscription to `https://go.bemoots.com/webhooks/linq`, version `2026-02-03`, and copy its signing secret. See [linq.md](linq.md).
+4. **Linq.** Get the API key and number. Run `npm run linq:subscribe -- https://go.bemoots.com` and copy the signing secret it prints into `LINQ_WEBHOOK_SECRET`; it is shown only once. See [linq.md](linq.md).
 5. **Host** (Railway or similar). Set the environment variables. Build command `npm ci && npm run build`. Release command `npm run db:migrate`. Start command `npm start`.
 6. **Check.** `GET /health` returns `{"ok":true}`. Text the number from a real phone.
 

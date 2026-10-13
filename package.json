@@ -13,6 +13,7 @@
     "start": "node --env-file-if-exists=.env dist/main.js",
     "sim": "tsx --env-file-if-exists=.env src/cli/simulator.ts",
     "eval": "tsx --env-file-if-exists=.env evals/run.ts",
+    "linq:subscribe": "tsx --env-file-if-exists=.env src/cli/linqSubscribe.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "format": "prettier --write .",

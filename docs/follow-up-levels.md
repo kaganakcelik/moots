@@ -41,4 +41,4 @@ Edit `nudgeDelayLevel1Ms`, `nudgeDelayLevel2Ms`, `nudgeMinDelayMs`, `quietHoursS
 
 ## Adding a level
 
-The type is `FollowUpLevel = 0 | 1 | 2` in `src/domain/types.ts`. Adding a level 3 means extending that type, the reply schema in `src/adapters/anthropic/agent.ts`, the delay in `nudgeTime`, and the description in the prompt. The compiler will point at the first three.
+The type is `FollowUpLevel = 0 | 1 | 2` in `src/domain/types.ts`. Adding a level 3 means extending that type, the `send_reply` schema in `src/adapters/anthropic/agent.ts`, the delay in `nudgeTime`, and the description in the prompt. The compiler will point at the first three.

@@ -19,13 +19,22 @@ The agent has no memory. Each turn it receives one message containing:
 - **Recent messages**: the last 20 texts in the thread.
 - **The trigger**: either the user's new text, or a note that they have gone quiet and a nudge is due.
 
-It may call tools, reads their results, and finishes with a reply in a fixed shape:
+It may call tools, reads their results, and ends the turn by calling `send_reply`:
 
 ```json
 { "messages": ["on it, asking around now"], "follow_up_level": 0 }
 ```
 
-The shape is enforced by the API's structured outputs feature, so there is no free-form text to parse. An empty `messages` list means "say nothing", which is a valid answer to a nudge turn.
+`send_reply` is a tool handled inside the Claude adapter; the application never sees it. An empty `messages` list means "say nothing", which is a valid answer to a nudge turn.
+
+Two guards sit around it:
+
+- **A reply sent alongside other tool calls is refused.** It was written before those tools had results, so it could claim something that then failed. The model gets the results and writes the reply again.
+- **Plain text without `send_reply` is still sent.** The level defaults to 1 if the text ends in a question mark and 0 otherwise, and a warning is logged.
+
+### Why the reply is a tool
+
+The first version asked for the reply as structured output (a JSON schema on the final message). On Haiku that made the model skip its tools and go straight to the answer in about a third of the sample cases, telling users "you're opted out" or "i've passed it to the team" when nothing had been called. Moving the reply into the same channel as the other tools, and telling the model plainly never to claim an action without a tool result, took the sample set from 11 of 17 to 17 of 17.
 
 ## Tools
 
@@ -66,7 +75,7 @@ The activity list in the prompt and in the tool schemas is generated from `src/d
 
 Set by `AGENT_MODEL`. The default is `claude-haiku-5-5`: the work is short texts and simple tools, replies need to be fast, and it costs about 40 times less than Opus. `claude-sonnet-5-5` is the step up if Haiku misreads too much.
 
-Requests run at low effort, since this is quick conversational work.
+Requests run at medium effort.
 
 ## Checking the agent's behavior
 

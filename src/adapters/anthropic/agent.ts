@@ -2,22 +2,27 @@
  * The Claude implementation of the agent port.
  *
  * One turn is a short loop: send the prompt, run any tools Claude asks for,
- * send the results back, and repeat until Claude produces its final reply.
- * The final reply is constrained to a fixed JSON shape (the texts to send and
- * the follow-up level), so there is no free-form output to parse.
+ * send the results back, and repeat until Claude calls `send_reply`.
+ *
+ * The reply is itself a tool call rather than a constrained final message.
+ * An earlier version asked for the reply as structured output, and the model
+ * then often skipped its tools and went straight to the answer, telling users
+ * things had been done that had not. Keeping the reply in the same channel as
+ * the other tools removed that pull.
  *
  * Each turn starts from a fresh message built from the database. Nothing from
  * a previous turn's model output is replayed, which keeps the request simple
  * and means a model can be swapped without migrating stored state.
  */
 import Anthropic from '@anthropic-ai/sdk';
-import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import { z } from 'zod';
 import { renderTurn, SYSTEM_PROMPT } from '../../agent/prompt.js';
 import { TOOL_NAMES, TOOLS } from '../../agent/tools.js';
 import type { Agent, AgentReply, AgentTurn, Logger, ToolExecutor } from '../../ports/services.js';
 
-/** The shape Claude's final answer must take. */
+/** The tool that ends a turn. Handled here, never passed to the application. */
+const SEND_REPLY = 'send_reply';
+
 const ReplySchema = z.object({
   messages: z.array(z.string()).describe('The texts to send, in order. Empty to send nothing.'),
   follow_up_level: z
@@ -27,16 +32,24 @@ const ReplySchema = z.object({
 
 /**
  * A turn that needs more round trips than this is stuck in a loop. Real turns
- * use one or two (a couple of tool calls, then the reply).
+ * use two or three (tool calls, then the reply).
  */
 const MAX_ROUND_TRIPS = 6;
 
 /** Tool definitions in the provider's format, built once from the shared contract. */
-const toolDefinitions: Anthropic.Tool[] = TOOL_NAMES.map((name) => ({
-  name,
-  description: TOOLS[name].description,
-  input_schema: z.toJSONSchema(TOOLS[name].input) as Anthropic.Tool.InputSchema,
-}));
+const toolDefinitions: Anthropic.Tool[] = [
+  ...TOOL_NAMES.map((name) => ({
+    name,
+    description: TOOLS[name].description,
+    input_schema: z.toJSONSchema(TOOLS[name].input) as Anthropic.Tool.InputSchema,
+  })),
+  {
+    name: SEND_REPLY,
+    description:
+      'Send your reply and end the turn. This is the only way to say anything to the person. Call it last and on its own, after you have read the results of every other tool you called this turn.',
+    input_schema: z.toJSONSchema(ReplySchema) as Anthropic.Tool.InputSchema,
+  },
+];
 
 export interface AnthropicAgentOptions {
   /** Model id, e.g. claude-haiku-5-5. Set by AGENT_MODEL. */
@@ -62,7 +75,7 @@ export class AnthropicAgent implements Agent {
     ];
 
     for (let round = 0; round < MAX_ROUND_TRIPS; round++) {
-      const response = await this.client.messages.parse({
+      const response = await this.client.messages.create({
         model: this.options.model,
         // Generous on purpose: the cap also covers the model's thinking, and a
         // reply cut off mid-thought costs a retry. Actual replies are tiny.
@@ -71,8 +84,7 @@ export class AnthropicAgent implements Agent {
         // marking the end of the system prompt lets the provider cache both.
         system: [{ type: 'text', text: SYSTEM_PROMPT, cache_control: { type: 'ephemeral' } }],
         tools: toolDefinitions,
-        // Low effort keeps replies fast; this is short conversational work.
-        output_config: { effort: 'low', format: zodOutputFormat(ReplySchema) },
+        output_config: { effort: 'medium' },
         messages,
       });
 
@@ -92,12 +104,20 @@ export class AnthropicAgent implements Agent {
         const calls = response.content.filter(
           (block): block is Anthropic.ToolUseBlock => block.type === 'tool_use',
         );
+        const reply = calls.find((call) => call.name === SEND_REPLY);
+        const actions = calls.filter((call) => call.name !== SEND_REPLY);
+
+        if (reply && actions.length === 0) {
+          const parsed = ReplySchema.safeParse(reply.input);
+          if (parsed.success) return toReply(parsed.data);
+        }
+
         messages.push({ role: 'assistant', content: response.content });
+        const results: Anthropic.ToolResultBlockParam[] = [];
 
         // One at a time and in order: tools change the user's state, and a
         // later call in the same turn may depend on an earlier one.
-        const results: Anthropic.ToolResultBlockParam[] = [];
-        for (const call of calls) {
+        for (const call of actions) {
           const result = await executeTool(call.name, call.input);
           results.push({
             type: 'tool_result',
@@ -105,19 +125,42 @@ export class AnthropicAgent implements Agent {
             content: JSON.stringify(result),
           });
         }
+        if (reply) {
+          // A reply written alongside other tool calls was written before
+          // their results existed, so it may claim something that then failed.
+          // It is refused, and the model writes it again with the results in view.
+          results.push({
+            type: 'tool_result',
+            tool_use_id: reply.id,
+            is_error: true,
+            content:
+              actions.length > 0
+                ? 'Not sent. Read the tool results above, then call send_reply again on its own.'
+                : 'Not sent: the input did not match the schema. Call send_reply again with a messages array and a follow_up_level of 0, 1 or 2.',
+          });
+        }
         // All results go back in a single message, as the API expects.
         messages.push({ role: 'user', content: results });
         continue;
       }
 
-      if (response.stop_reason === 'end_turn' && response.parsed_output) {
-        return {
-          messages: response.parsed_output.messages.map((m) => m.trim()).filter(Boolean),
-          followUpLevel: response.parsed_output.follow_up_level,
-        };
+      if (response.stop_reason === 'end_turn') {
+        // The model answered in plain text instead of calling send_reply. The
+        // text is still what it meant to say, so send it. Without a stated
+        // level, a question gets the patient one and anything else gets none.
+        const text = response.content
+          .filter((block): block is Anthropic.TextBlock => block.type === 'text')
+          .map((block) => block.text)
+          .join('\n')
+          .trim();
+        this.options.log.warn({ model: this.options.model }, 'agent replied without send_reply');
+        return toReply({
+          messages: text ? [text] : [],
+          follow_up_level: text.endsWith('?') ? 1 : 0,
+        });
       }
 
-      // refusal, max_tokens, or a final answer that did not match the schema.
+      // refusal or max_tokens.
       throw new Error(
         `agent turn ended without a usable reply (stop_reason: ${response.stop_reason})`,
       );
@@ -125,4 +168,11 @@ export class AnthropicAgent implements Agent {
 
     throw new Error(`agent turn exceeded ${MAX_ROUND_TRIPS} round trips`);
   }
+}
+
+function toReply(reply: z.infer<typeof ReplySchema>): AgentReply {
+  return {
+    messages: reply.messages.map((m) => m.trim()).filter(Boolean),
+    followUpLevel: reply.follow_up_level,
+  };
 }

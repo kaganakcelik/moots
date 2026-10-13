@@ -2,7 +2,7 @@
 
 Linq is the provider that sends and receives iMessages on our number. All Linq-specific code is in `src/adapters/linq/`. Nothing outside that folder knows Linq exists, apart from the webhook route in `src/http/app.ts`.
 
-**Status: written from Linq's public docs, not yet run against a real account.** The adapter is covered by tests against the documented shapes, but the first sandbox session should confirm every item in "To confirm" below.
+**Status: written from Linq's public docs, not yet run against a real account.** (A sandbox account exists as of 2026-10-13; nothing has been sent through it yet.) The adapter is covered by tests against the documented shapes, but the first sandbox session should confirm every item in "To confirm" below.
 
 ## What we use
 
@@ -18,7 +18,15 @@ Linq is the provider that sends and receives iMessages on our number. All Linq-s
 
 ## Webhooks
 
-Create a webhook subscription in Linq pointing at `https://<your-host>/webhooks/linq`, with **webhook version `2026-02-03`**. The parser reads that version's shape:
+Create the subscription with:
+
+```
+npm run linq:subscribe -- https://<your-public-host>
+```
+
+It calls `POST /v3/webhook-subscriptions` for the `message.received` event and prints the signing secret. **Linq returns that secret only once, in the create response, and it cannot be looked up afterwards.** Copy it into `LINQ_WEBHOOK_SECRET` immediately. If it is lost, delete the subscription and create it again.
+
+The webhook version is chosen by a query parameter on the target URL, so the subscription's URL is `https://<host>/webhooks/linq?version=2026-02-03`. The parser reads that version's shape:
 
 ```json
 {
