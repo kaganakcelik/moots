@@ -1,0 +1,96 @@
+# The agent
+
+The agent is Claude, called once per turn. It reads what a user wrote, decides what to do, and writes the reply. This doc covers what it is given, what it can do, and how to change it.
+
+| Piece                               | File                              |
+| ----------------------------------- | --------------------------------- |
+| System prompt and per-turn message  | `src/agent/prompt.ts`             |
+| Tool definitions (the contract)     | `src/agent/tools.ts`              |
+| Tool execution (the consequences)   | `src/app/tools.ts`                |
+| What the agent is told about a user | `src/app/agentContext.ts`         |
+| The Claude API loop                 | `src/adapters/anthropic/agent.ts` |
+
+## What a turn looks like
+
+The agent has no memory. Each turn it receives one message containing:
+
+- **The current time**, in Central, with the UTC offset. This is how it turns "tn at 7" into a timestamp.
+- **State**: the user's profile, their open requests, their unanswered invites and their pending check-ins, as JSON read fresh from the database.
+- **Recent messages**: the last 20 texts in the thread.
+- **The trigger**: either the user's new text, or a note that they have gone quiet and a nudge is due.
+
+It may call tools, reads their results, and finishes with a reply in a fixed shape:
+
+```json
+{ "messages": ["on it, asking around now"], "follow_up_level": 0 }
+```
+
+The shape is enforced by the API's structured outputs feature, so there is no free-form text to parse. An empty `messages` list means "say nothing", which is a valid answer to a nudge turn.
+
+## Tools
+
+| Tool                  | Does                                            | Enforced by code                                                    |
+| --------------------- | ----------------------------------------------- | ------------------------------------------------------------------- |
+| `set_name`            | Saves a first name                              | Keeps the first word, letters only                                  |
+| `submit_email`        | Emails a verification link                      | UT rule, one address per account, 3 emails an hour                  |
+| `resend_verification` | Sends a fresh link                              | Same limits; old link is killed                                     |
+| `set_interests`       | Replaces the user's interests                   | Email must be verified; activities must be from the list            |
+| `create_request`      | Starts looking for people                       | Onboarding complete, 1 to 10 people, sane time, 2 open requests max |
+| `cancel_request`      | Calls off the user's own request                | Must be theirs and still open                                       |
+| `respond_to_invite`   | Records a yes or no                             | A yes only gets a spot if one is left                               |
+| `report_checkin`      | Records whether they attended                   | Must have been asked                                                |
+| `update_profile`      | Saves skill level, area, availability, name fix | Length limits                                                       |
+| `opt_out`             | Stops all texts                                 |                                                                     |
+| `flag_for_human`      | Hands something to the team                     |                                                                     |
+
+Every tool returns a small result object (`{ ok: true, ... }` or `{ ok: false, reason: '...' }`). The agent reads it and explains the outcome in its own words. This is why use cases return results for expected failures instead of throwing.
+
+## What the agent cannot do
+
+- **Text anyone else.** There is no such tool. Invites are sent by code from a template.
+- **Verify an email.** Only the button on the verification page does that.
+- **Choose who is invited or who gets a spot.**
+- **Bypass a rule.** Tool input is validated against a schema, then checked again by the use case. An invented tool name returns `unknown_tool`.
+
+These limits are the defence against prompt injection. A user can type anything, including instructions aimed at the model. The worst a successful injection can do is act as that one user through the tools above.
+
+## The prompt
+
+The system prompt is a single fixed string, so the API can cache it. **Do not put anything that changes into `SYSTEM_PROMPT`** (a date, a user's name): it would silently defeat the cache. Changing things belong in `renderTurn`. A unit test checks for dates in the prompt.
+
+The prompt explains reasons, not just rules ("a needless nudge makes people block the number"), because the model applies a rule better when it knows what the rule is for.
+
+The activity list in the prompt and in the tool schemas is generated from `src/domain/activities.ts`. Add an activity there and both update.
+
+## The model
+
+Set by `AGENT_MODEL`. The default is `claude-haiku-5-5`: the work is short texts and simple tools, replies need to be fast, and it costs about 40 times less than Opus. `claude-sonnet-5-5` is the step up if Haiku misreads too much.
+
+Requests run at low effort, since this is quick conversational work.
+
+## Checking the agent's behavior
+
+`npm run eval` runs realistic texts through the real model and checks which tools it called (`evals/cases.ts`). Use it to:
+
+- Compare models: `AGENT_MODEL=claude-sonnet-5-5 npm run eval`.
+- Check a prompt change did not break something else.
+- Capture a misread from production as a new case, then fix the prompt until it passes.
+
+It calls the Claude API, so it costs a small amount per run. It is not part of `npm run check`.
+
+`npm run sim` is the hands-on equivalent: text moots from the terminal as any number of phones.
+
+## Changing the agent
+
+| To                                   | Do                                                                                                                                                                              |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Adjust tone or a decision rule       | Edit `SYSTEM_PROMPT`, add an eval case, run `npm run eval`                                                                                                                      |
+| Give it a new ability                | Add the tool to `src/agent/tools.ts`, add its handler in `src/app/tools.ts` (the type system requires both), describe when to use it in the prompt, add a test and an eval case |
+| Tell it something new about the user | Add the field in `src/app/agentContext.ts`                                                                                                                                      |
+| Take an ability away                 | Remove the tool from both files. The compiler finds the rest.                                                                                                                   |
+
+## When the agent fails
+
+If the API errors, times out, refuses, or returns something unusable, `handleInbound` sends "my bad, something broke on my end. try that again in a sec?", creates a flag, and completes the job. It does not retry the turn automatically, because a turn can have side effects (an email sent, a request filed) and replaying it could repeat them.
+
+A nudge turn that fails is skipped silently.

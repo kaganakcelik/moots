@@ -1,0 +1,22 @@
+# 0005: On-demand requests, invited in waves
+
+**Date:** 2026-10-12
+
+## Decision
+
+A user asks for people when they want them ("need 2 to hoop tn"). moots invites matching users 5 at a time, 10 minutes apart, until the spots fill or time runs out. No one receives more than 2 invites in 24 hours. Invites are never nudged.
+
+## Why
+
+- Asking in the moment is the product's core promise.
+- A request for 2 should not text 30 people. Waves ask the fewest people needed.
+- The number can be blocked by anyone. Unwanted texts are the fastest way to lose reach, so invites are capped and unanswered invites are left alone.
+
+## Rejected
+
+- **Scheduled sessions only** ("Greg, Tuesdays 7pm"). Batches demand well with few users, but is a different product. Kept on the roadmap as a complement.
+- **Invite everyone at once.** Fills fastest, burns goodwill fastest.
+
+## Cost
+
+With few users, on-demand requests often will not fill. The code handles that honestly (partial groups, a plain "no takers"), but density is the main product risk. See known issues.

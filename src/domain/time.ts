@@ -100,3 +100,12 @@ export function localStamp(date: Date, timeZone: string): string {
   const day = p.weekday.charAt(0).toUpperCase() + p.weekday.slice(1);
   return `${day} ${p.year}-${pad(p.month)}-${pad(p.day)} ${pad(p.hour)}:${pad(p.minute)}`;
 }
+
+/** The zone's offset from UTC at `date`, e.g. "-05:00". Lets the agent write ISO times. */
+export function utcOffset(date: Date, timeZone: string): string {
+  const name = new Intl.DateTimeFormat('en-US', { timeZone, timeZoneName: 'longOffset' })
+    .formatToParts(date)
+    .find((p) => p.type === 'timeZoneName')?.value;
+  // "GMT-05:00" in most zones; plain "GMT" when the offset is zero.
+  return name && name.length > 3 ? name.slice(3) : '+00:00';
+}

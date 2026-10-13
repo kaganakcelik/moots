@@ -1,0 +1,82 @@
+# moots
+
+The backend for moots, an iMessage-native social coordinator for UT Austin students. A student texts the moots number, says what they want to do, and moots finds people who want the same thing and starts a group chat.
+
+There is no app. This server is everything behind the phone number.
+
+## Quick start
+
+Requires Node 22 or newer.
+
+```bash
+npm install
+npm run check      # typecheck, lint, format check, tests
+npm run sim        # text moots from your terminal
+```
+
+`npm run check` needs no accounts. `npm run sim` needs a Claude API key: copy `.env.example` to `.env` and set `ANTHROPIC_API_KEY`.
+
+### Trying it in the simulator
+
+```
+> hey                          start onboarding as phone 1
+> kagan
+> ka123@my.utexas.edu
+> /verify                      tap the emailed link
+> hoops and running
+> /seed 6 basketball           add six onboarded hoopers
+> need 2 to hoop at greg tonight at 7
+> /as 101                      become one of the invited users
+> im in
+> /tick 10                     move time forward ten minutes
+```
+
+Type `/help` for every command.
+
+## How it works
+
+```
+iPhone ─▶ Linq ─▶ webhook ─▶ job ─▶ Claude reads the text and calls tools
+                                        │
+                                        ▼
+                         code enforces the rules and sends texts ─▶ Linq ─▶ iPhone
+```
+
+- **Linq** carries iMessages to and from our number.
+- **Claude** understands what people write and replies.
+- **Code** decides everything with consequences: who is invited, who gets a spot, when to nudge.
+- **Postgres** (Supabase) stores users, messages, requests and scheduled work.
+
+## Layout
+
+```
+src/
+  config/     environment validation and every tunable number
+  domain/     pure rules: activities, the UT email rule, nudge timing, matching
+  ports/      interfaces for storage, messaging, email, the agent, the clock
+  agent/      the system prompt and tool definitions
+  app/        use cases: onboarding, requests, conversation
+  adapters/   Linq, Claude, Resend, Postgres, and fakes
+  http/       webhook, verification pages, admin endpoints
+  jobs/       the background worker
+  cli/        the terminal simulator
+tests/        unit and integration tests
+evals/        sample messages run against the real model
+drizzle/      database migrations
+docs/         design docs
+```
+
+## Docs
+
+Start with [docs/README.md](docs/README.md).
+
+- [Architecture](docs/architecture.md)
+- [Message flows](docs/message-flows.md)
+- [The agent](docs/agent.md)
+- [Operations and deploy](docs/operations.md)
+- [Known issues](docs/known-issues.md)
+- [Roadmap](docs/roadmap.md)
+
+## Status
+
+Built and tested locally against fakes and an in-process database. Not yet run against the real Claude API, Linq, Resend or Supabase. [docs/known-issues.md](docs/known-issues.md) lists what to verify, and [docs/roadmap.md](docs/roadmap.md) gives the order.

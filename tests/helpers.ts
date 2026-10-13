@@ -16,7 +16,7 @@ import {
 } from '../src/adapters/fakes/index.js';
 import type { Deps } from '../src/app/deps.js';
 import { conversationLock, JOB_KINDS } from '../src/app/jobs.js';
-import { confirmVerification, setInterests, setName, submitEmail } from '../src/app/onboarding.js';
+import { seedOnboardedUser } from '../src/cli/seed.js';
 import { DEFAULT_SETTINGS } from '../src/config/constants.js';
 import type { ActivityId } from '../src/domain/activities.js';
 import type { User } from '../src/domain/types.js';
@@ -81,20 +81,16 @@ export async function createTestApp() {
 
     /** Creates a fully onboarded user with the given interests. */
     async onboardedUser(firstName: string, activities: ActivityId[]): Promise<User> {
-      const phone = `+1512555${String(++phoneCounter).padStart(4, '0')}`;
-      const address = `${firstName.toLowerCase()}${phoneCounter}@utexas.edu`;
-      const { user } = await deps.store.users.findOrCreateByPhone(phone, clock.now());
-      await setName(deps, user, firstName);
-      await submitEmail(deps, (await deps.store.users.findById(user.id))!, address);
-      await confirmVerification(deps, email.lastTokenFor(address)!);
-      await setInterests(deps, (await deps.store.users.findById(user.id))!, {
+      const n = ++phoneCounter;
+      const user = await seedOnboardedUser(deps, email, {
+        phone: `+1512555${String(n).padStart(4, '0')}`,
+        firstName,
+        email: `${firstName.toLowerCase()}${n}@utexas.edu`,
         activities,
-        other: [],
       });
       // Onboarding sends its own texts; clear them so tests see only what they cause.
       messaging.texts.length = 0;
-      await deps.store.jobs.cancel(JOB_KINDS.nudge, conversationLock(phone), clock.now());
-      return (await deps.store.users.findById(user.id))!;
+      return user;
     },
   };
 }

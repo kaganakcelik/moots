@@ -73,7 +73,11 @@ describe('requests', () => {
     });
     await app.worker.runUntilIdle();
     expect(app.messaging.groups).toHaveLength(1);
-    expect(app.messaging.groups[0]!.to).toEqual([kagan.phone, sam!.phone, alex!.phone]);
+    // The requester comes first; the order of the others is not significant.
+    expect(app.messaging.groups[0]!.to[0]).toBe(kagan.phone);
+    expect([...app.messaging.groups[0]!.to].sort()).toEqual(
+      [kagan.phone, sam!.phone, alex!.phone].sort(),
+    );
     // Plain text only: Linq rejects a link in a chat's first message.
     expect(app.messaging.groups[0]!.body).not.toMatch(/https?:/);
     expect((await app.deps.store.requests.findById(requestId))!.status).toBe('filled');

@@ -1,0 +1,24 @@
+# 0003: Background work as a table in Postgres
+
+**Date:** 2026-10-12
+
+## Decision
+
+Timed and asynchronous work (handling an inbound text, invite waves, nudges, settling a request, check-ins) is stored as rows in a `jobs` table and run by a worker in the same process as the web server.
+
+## Why
+
+- Nudges fire hours later and waves fire every 10 minutes. Timers in memory would be lost on every deploy.
+- Linq needs an answer within 10 seconds and an AI reply can take longer, so inbound texts must be handled after the response.
+- One database is already required. A jobs table adds no infrastructure and is inspectable with SQL.
+- Enqueueing happens in the same database as the change that caused it.
+
+## Rejected
+
+- **`setTimeout`.** Lost on restart.
+- **Redis with a queue library.** A second service to run and pay for, with nothing at this scale to justify it.
+- **A hosted scheduler or cron.** Too coarse for a 3-minute nudge, and splits the logic across systems.
+
+## Cost
+
+Polling every 2 seconds adds a small constant database load; the webhook pokes the worker so replies do not wait for the poll. Per-key ordering is in memory, which limits the service to one instance (see known issues).

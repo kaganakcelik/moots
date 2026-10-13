@@ -1,0 +1,14 @@
+# Decision records
+
+Short notes on choices that shaped the system and that someone might later want to revisit. Each says what was decided, why, and what was rejected.
+
+Add a new numbered file when you make a decision of that kind. Do not edit an old record to reverse it; add a new one that supersedes it and say so in both.
+
+| #                                              | Decision                                                  |
+| ---------------------------------------------- | --------------------------------------------------------- |
+| [0001](0001-ports-and-adapters.md)             | Ports and adapters, with an in-process Postgres for tests |
+| [0002](0002-ai-proposes-code-decides.md)       | The AI proposes, code decides                             |
+| [0003](0003-jobs-in-postgres.md)               | Background work as a table in Postgres                    |
+| [0004](0004-email-link-with-confirm-button.md) | Email verification by link, with a confirm button         |
+| [0005](0005-on-demand-requests-in-waves.md)    | On-demand requests, invited in waves                      |
+| [0006](0006-haiku-as-default-model.md)         | Claude Haiku as the default model                         |

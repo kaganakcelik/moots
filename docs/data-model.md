@@ -1,0 +1,129 @@
+# Data model
+
+Postgres, hosted on Supabase in production. The schema is defined in `src/adapters/db/schema.ts`; that file is the source of truth and this doc explains the reasoning.
+
+## Changing the schema
+
+1. Edit `src/adapters/db/schema.ts`.
+2. Run `npm run db:generate`. It writes a SQL migration into `drizzle/`.
+3. Read the generated SQL, then commit it with the schema change.
+4. Migrations are applied by `npm run db:migrate` in production, and automatically at startup for local and test databases.
+
+Never change the database by hand. A change that is not in `drizzle/` will be missing from every other environment.
+
+## Tables
+
+### `users`
+
+One row per phone number.
+
+| Column                                     | Notes                                                                                        |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------- |
+| `phone`                                    | E.164, unique. The user's identity. Stored from the first text.                              |
+| `first_name`                               | Set at the name step. Shown to other users in invites; nothing else about a user is.         |
+| `email`                                    | Unique. Written only when verified, so an unverified address never blocks its real owner.    |
+| `email_verified_at`                        |                                                                                              |
+| `onboarding_step`                          | `awaiting_name`, `awaiting_email`, `awaiting_verification`, `awaiting_interests` or `active` |
+| `opted_out_at`                             | Set means send nothing. Data is kept so they can return.                                     |
+| `skill_level`, `home_area`, `availability` | Empty until asked for, right before a first match                                            |
+
+A row with only a phone and `awaiting_name` is someone who texted once and never answered. Counting those gives the drop-off at the first question.
+
+### `user_interests` and `user_other_interests`
+
+`user_interests` holds activities from the fixed list (`src/domain/activities.ts`), one row per user and activity, indexed by activity because matching asks "who likes basketball". `user_other_interests` holds things users named that are not on the list, as typed. Query it to decide what to add next:
+
+```sql
+select label, count(*) from user_other_interests group by label order by 2 desc;
+```
+
+### `email_verifications`
+
+One row per link sent. Only a SHA-256 hash of the token is stored, so a leaked database cannot be used to verify accounts. Sending a new link sets `expires_at` to now on the user's older unused links.
+
+### `inbound_events`
+
+The raw webhook payloads from Linq, keyed by Linq's event id. The primary key is what makes a duplicate delivery a no-op. Also useful for debugging what Linq actually sent.
+
+### `messages`
+
+Every text in and out of every one-to-one thread.
+
+| Column            | Notes                                                                                              |
+| ----------------- | -------------------------------------------------------------------------------------------------- |
+| `seq`             | Insertion order. Used for ordering, because timestamps can tie when several texts go out together. |
+| `direction`       | `inbound` or `outbound`                                                                            |
+| `kind`            | `user`, `agent` (written by Claude), `template`, `invite` or `nudge`                               |
+| `follow_up_level` | 0, 1 or 2                                                                                          |
+| `request_id`      | The request a text is about, when there is one                                                     |
+
+This table is the agent's conversation history, the audit trail, and the source for reply-rate metrics.
+
+### `requests`
+
+One row per "I need people for X".
+
+| Column                          | Notes                                                                                         |
+| ------------------------------- | --------------------------------------------------------------------------------------------- |
+| `spots`                         | How many other people the requester wants                                                     |
+| `starts_at`, `location`, `note` |                                                                                               |
+| `status`                        | `open`, `filled`, `partial` (some spots), `unfilled` (nobody) or `cancelled`                  |
+| `expires_at`                    | When moots stops looking: 15 minutes before the start, but at least 20 minutes after creation |
+| `group_chat_id`                 | Linq's chat id, once the group exists                                                         |
+
+A request leaves `open` exactly once. The update that closes it has `where status = 'open'`, so concurrent attempts cannot both succeed.
+
+### `invites`
+
+One row per person asked, unique on request and user.
+
+| Column   | Notes                                                                                |
+| -------- | ------------------------------------------------------------------------------------ |
+| `wave`   | Which batch they were in                                                             |
+| `status` | `sent`, `accepted`, `declined` or `missed` (the request closed before they answered) |
+
+The index on `(user_id, sent_at)` serves the daily invite cap.
+
+### `checkins`
+
+One row per person per settled meetup, created when the "did it happen?" text goes out. `attended` is null until they answer. The show-up rate is `attended = true` over rows asked.
+
+### `jobs`
+
+Background and timed work. See [architecture.md](architecture.md#background-work).
+
+| Column                   | Notes                                                                              |
+| ------------------------ | ---------------------------------------------------------------------------------- |
+| `kind`, `payload`        | What to do. Shapes are defined in `src/app/jobs.ts`.                               |
+| `lock_key`               | Jobs with the same key never run at once                                           |
+| `run_at`                 | When it is due                                                                     |
+| `attempts`, `last_error` | Failure history                                                                    |
+| `locked_at`              | Set while a worker has it. A lock older than 10 minutes is treated as abandoned.   |
+| `done_at`, `failed_at`   | Terminal states. A cancelled job has `done_at` set and `last_error = 'cancelled'`. |
+
+Completed jobs are never deleted. See [roadmap.md](roadmap.md) for pruning.
+
+### `flags`
+
+Things that need a person: reports about other users, requests for unsupported activities, agent failures, and jobs that failed permanently. Read them at `GET /admin/flags`.
+
+## Useful queries
+
+```sql
+-- Onboarding funnel
+select onboarding_step, count(*) from users group by 1;
+
+-- Fill rate
+select status, count(*) from requests group by 1;
+
+-- Time to fill
+select avg(closed_at - created_at) from requests where status = 'filled';
+
+-- Invite response rate
+select status, count(*) from invites group by 1;
+
+-- Repeat requesters within 7 days
+select requester_id, count(*) from requests
+where created_at > now() - interval '7 days'
+group by 1 having count(*) > 1;
+```
