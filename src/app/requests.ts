@@ -62,6 +62,11 @@ export type CreateRequestResult =
       /** People who could be invited right now. 0 means the request closed immediately. */
       eligiblePeople: number;
       status: 'open' | 'unfilled';
+      /**
+       * Set when the request was made during quiet hours: invites wait until
+       * this time (e.g. "8am today"). Null means invites are going out now.
+       */
+      invitesHeldUntil: string | null;
     }
   | {
       ok: false;
@@ -70,7 +75,9 @@ export type CreateRequestResult =
         | 'invalid_spots'
         | 'in_the_past'
         | 'too_far_ahead'
-        | 'too_many_open_requests';
+        | 'too_many_open_requests'
+        /** It is quiet hours and the event starts before invites could go out. */
+        | 'starts_before_quiet_hours_end';
     };
 
 /**
@@ -103,6 +110,21 @@ export async function createRequest(
     return { ok: false, reason: 'too_many_open_requests' };
   }
 
+  // During quiet hours nobody is invited until morning. Say so up front: a
+  // request that would close before then can never be filled, and one that
+  // can wait should not be described to the requester as "asking around now".
+  const expiresAt = requestExpiry(input.startsAt, now, {
+    closeBeforeStartMs: settings.requestCloseBeforeStartMs,
+    minOpenMs: settings.requestMinOpenMs,
+  });
+  const quiet = quietHours(deps);
+  const invitesStart = deferPastQuietHours(now, quiet);
+  const held = isQuietTime(now, quiet);
+  if (held && invitesStart.getTime() >= expiresAt.getTime()) {
+    return { ok: false, reason: 'starts_before_quiet_hours_end' };
+  }
+  const invitesHeldUntil = held ? describeWhen(invitesStart, now, settings.timeZone) : null;
+
   const request = await store.requests.create({
     requesterId: user.id,
     activity: input.activity,
@@ -110,10 +132,7 @@ export async function createRequest(
     startsAt: input.startsAt,
     location: input.location.trim().slice(0, 80),
     note: input.note?.trim().slice(0, 200) || null,
-    expiresAt: requestExpiry(input.startsAt, now, {
-      closeBeforeStartMs: settings.requestCloseBeforeStartMs,
-      minOpenMs: settings.requestMinOpenMs,
-    }),
+    expiresAt,
     createdAt: now,
   });
 
@@ -124,12 +143,24 @@ export async function createRequest(
   const eligible = candidates.filter((c) => c.invitesLast24h < settings.maxInvitesPerDay).length;
   if (eligible === 0) {
     await store.requests.close(request.id, 'unfilled', now);
-    return { ok: true, requestId: request.id, eligiblePeople: 0, status: 'unfilled' };
+    return {
+      ok: true,
+      requestId: request.id,
+      eligiblePeople: 0,
+      status: 'unfilled',
+      invitesHeldUntil: null,
+    };
   }
 
   await enqueueForRequest(deps, JOB_KINDS.wave, { requestId: request.id, wave: 1 }, now);
   await enqueueForRequest(deps, JOB_KINDS.settle, { requestId: request.id }, request.expiresAt);
-  return { ok: true, requestId: request.id, eligiblePeople: eligible, status: 'open' };
+  return {
+    ok: true,
+    requestId: request.id,
+    eligiblePeople: eligible,
+    status: 'open',
+    invitesHeldUntil,
+  };
 }
 
 /**

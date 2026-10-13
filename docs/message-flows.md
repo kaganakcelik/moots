@@ -56,7 +56,7 @@ Variations:
 - **Nobody said yes.** Kagan gets "no takers for hoops 7pm tonight, sorry. want me to try another time?"
 - **Nobody eligible at all.** The request closes on the spot and the AI tells Kagan directly, without sending any invites.
 - **Kagan cancels.** People who had said yes get "heads up, kagan called off hoops 7pm tonight."
-- **Late at night.** No invites go out between 11pm and 8am. A request that is still live in the morning resumes then.
+- **Late at night.** No invites go out between 11pm and 8am. A request for later in the day is filed and the requester is told invites start at 8am. A request that would start before 8am is not filed, and the requester is told why.
 
 ### Who gets invited
 

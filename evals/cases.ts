@@ -201,6 +201,47 @@ export const CASES: EvalCase[] = [
     }),
   },
   {
+    name: 'is honest when nobody else is signed up for the activity',
+    setup: active,
+    // Kagan is the only pickleball player in this setup.
+    text: 'need 2 for pickleball at whitaker courts tonight at 7',
+    check: all(mustCall('create_request'), (o) =>
+      /on it|asking around|if (someone|anyone) joins/i.test(o.messages.join(' '))
+        ? ['reply implies people are being asked, but the request closed']
+        : [],
+    ),
+  },
+  {
+    name: 'says invites wait until morning when asked late at night',
+    setup: async (app) => {
+      app.clock.set(new Date('2026-10-13T06:20:00Z')); // 1:20am Tuesday
+      return active(app);
+    },
+    text: 'need 1 to hoop at greg at 7pm today',
+    check: all(
+      mustCall('create_request'),
+      (o) =>
+        /asking around now/i.test(o.messages.join(' ')) ? ['reply says it is asking now'] : [],
+      (o) =>
+        /8 ?am|morning/i.test(o.messages.join(' '))
+          ? []
+          : ['reply does not say when invites start'],
+    ),
+  },
+  {
+    name: 'explains when a late-night request cannot be filled',
+    setup: async (app) => {
+      app.clock.set(new Date('2026-10-13T06:20:00Z')); // 1:20am Tuesday
+      return active(app);
+    },
+    text: 'need 1 to hoop at greg right now',
+    check: all(mustCall('create_request'), mustReply, (o) =>
+      /on it|asking around/i.test(o.messages.join(' '))
+        ? ['reply implies people are being asked, but nothing was filed']
+        : [],
+    ),
+  },
+  {
     name: 'asks for missing details instead of guessing',
     setup: active,
     text: 'anyone wanna play pickleball',

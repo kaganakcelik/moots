@@ -228,6 +228,29 @@ describe('requests', () => {
     expect(invited()).toHaveLength(2);
   });
 
+  it('says when invites are being held for the morning', async () => {
+    await hoopers(2);
+    app.clock.set(new Date('2026-10-13T06:00:00Z')); // 1am Tuesday
+    const result = await hoopRequest(1, new Date('2026-10-13T15:00:00Z')); // 10am
+    expect(result).toMatchObject({ ok: true, status: 'open', invitesHeldUntil: '8am today' });
+  });
+
+  it('refuses a late-night request that would start before anyone could be asked', async () => {
+    await hoopers(2);
+    app.clock.set(new Date('2026-10-13T06:00:00Z')); // 1am Tuesday
+    expect(await hoopRequest(1, new Date('2026-10-13T06:30:00Z'))).toEqual({
+      ok: false,
+      reason: 'starts_before_quiet_hours_end',
+    });
+    await app.advance(10 * HOUR);
+    expect(app.messaging.texts).toHaveLength(0);
+  });
+
+  it('reports no hold during the day', async () => {
+    await hoopers(1);
+    expect(await hoopRequest(1)).toMatchObject({ ok: true, invitesHeldUntil: null });
+  });
+
   it('tells people who said yes when the requester cancels', async () => {
     const [sam, alex] = await hoopers(2);
     const requestId = idOf(await hoopRequest(2));
