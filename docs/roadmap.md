@@ -4,11 +4,19 @@ What to do next, in order, and what was left out on purpose.
 
 ## Now: get it running for real
 
-1. **Run the agent against Claude.** Set `ANTHROPIC_API_KEY`, try `npm run sim`, then `npm run eval`. Fix whatever the first real calls surface and iterate on the prompt until the eval set passes.
-2. **Linq sandbox.** Confirm the items in [linq.md](linq.md). Log a real inbound payload and compare.
-3. **Deploy.** Follow "First deploy" in [operations.md](operations.md).
-4. **Two-phone test.** Onboard two real phones, file a request from one, accept from the other, confirm the group chat appears.
-5. **Soft launch to the waitlist.** Watch the funnel, fill rate and flags daily.
+1. ~~Run the agent against Claude.~~ Done 2026-10-13; the eval set passes.
+2. **Photon free plan.** Text moots from real phones ([operations.md](operations.md#texting-moots-from-a-real-phone-photon-free-plan)) and work through "To confirm" in [photon.md](photon.md#to-confirm), starting with whether texts sent while the server is down are replayed.
+3. **Fix what the simulator stress test found (2026-10-13).**
+   - Once a game fills, moots can't see it: nobody can cancel or drop out, and "who's coming" is answered wrongly.
+   - Requests close 25–45 minutes after filing instead of near the start time (planned: keep them open until start, and grow the group chat as people say yes).
+   - Changing or retrying a request re-invites the same people.
+   - Coming back after STOP is unreliable.
+   - A requester who texts STOP leaves their game running.
+   - A request made during onboarding is dropped.
+   - Rapid-fire texts each get their own reply.
+4. **Upgrade Photon to Business and deploy.** Follow the checklist in [photon.md](photon.md#moving-from-free-shared-number-to-business-dedicated-number), then "First deploy" in [operations.md](operations.md).
+5. **Two-phone test.** Onboard two real phones, file a request from one, accept from the other, confirm a real group chat appears.
+6. **Soft launch to the waitlist.** Watch the funnel, fill rate and flags daily.
 
 ## Next: what the first weeks will probably demand
 
@@ -16,6 +24,9 @@ What to do next, in order, and what was left out on purpose.
 | ------------------------------------------------------------------------------ | ----------------------------------------------- | ------ |
 | Suspend a user; block two users from matching                                  | Needed before a safety report can be acted on   | Small  |
 | Name each group chat                                                           | So a repeat crew gets a fresh chat per meetup   | Small  |
+| Debounce bursts of texts into one turn                                         | Photon's top recommendation; stress-test item   | Medium |
+| Share moots' contact card after the first exchange                             | Removes Apple's "Report Junk" banner for good   | Small  |
+| Typing indicator while the AI writes                                           | Feels like a person, per Photon's guidance      | Small  |
 | Admin endpoint to resolve flags and view a user's thread                       | Replaces database queries during support        | Small  |
 | Postgres advisory locks in the worker                                          | Removes the single-instance limit               | Small  |
 | Seeded requests from a team account                                            | Keeps the product alive while density is low    | Small  |
@@ -31,6 +42,7 @@ What to do next, in order, and what was left out on purpose.
 - **Photos.** Read images in messages.
 - **Other campuses.** The UT rule lives in one function; the time zone and activity list are config. The email rule would become per-campus.
 - **Pruning** old jobs and inbound events.
+- **Several Photon lines.** When auto-scale adds a second number, hand out a line per signup from Photon's `lines/route` endpoint instead of one fixed number on bemoots.com. Replies already follow each person's line.
 
 ## Left out on purpose
 
@@ -42,7 +54,7 @@ What to do next, in order, and what was left out on purpose.
 | The agent talking in group chats      | Risky and annoying; decided against                                                     |
 | Automatic retry of failed agent turns | Unsafe: a turn may already have sent an email or filed a request                        |
 | Storing model reasoning between turns | Each turn is rebuilt from the database, which keeps model swaps trivial                 |
-| Rate limiting on the webhook          | Requests are signed; unsigned ones are rejected before any work                         |
+| A public inbound endpoint             | Texts arrive over the connection to Photon, so there is nothing to sign or rate-limit   |
 
 ## How to decide what to build
 

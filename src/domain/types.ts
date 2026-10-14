@@ -32,6 +32,11 @@ export interface User {
   skillLevel: string | null;
   homeArea: string | null;
   availability: string | null;
+  /**
+   * Our number this person texts, when the provider has several. Null on a
+   * shared pool, or before their first text.
+   */
+  linePhone: string | null;
   createdAt: Date;
 }
 
@@ -81,6 +86,8 @@ export interface MeetupRequest {
   /** When moots stops looking and settles with whoever said yes. */
   expiresAt: Date;
   groupChatId: string | null;
+  /** The line the group chat was created on. */
+  groupLinePhone: string | null;
   createdAt: Date;
 }
 

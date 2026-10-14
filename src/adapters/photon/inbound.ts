@@ -1,0 +1,77 @@
+/**
+ * Turns a message from Photon's live stream into the `InboundPayload` the
+ * rest of the server handles.
+ *
+ * The stream carries much more than texts: read receipts (in bursts),
+ * typing signals, group membership changes, our own sends echoed back. Only
+ * what a person wrote to moots becomes a payload; everything else is dropped
+ * here so it can never trigger a reply. See docs/photon.md.
+ */
+import type { InboundPayload } from '../../app/jobs.js';
+
+/** The fields of a Spectrum iMessage space this module reads. */
+export interface PhotonSpace {
+  id: string;
+  type?: 'dm' | 'group';
+  /** The line the conversation is on: an E.164 number, or "shared" on the free and Pro plans. */
+  phone?: string;
+}
+
+/** The fields of a Spectrum message this module reads. */
+export interface PhotonMessage {
+  id: string;
+  direction: 'inbound' | 'outbound';
+  sender?: { id: string };
+  content: PhotonContent;
+}
+
+type PhotonContent =
+  | { type: 'text'; text: string }
+  | { type: 'reaction'; emoji: string; target?: { content?: { type: string; text?: string } } }
+  | { type: string };
+
+/** How much of the reacted-to message the AI is shown. */
+const REACTION_PREVIEW_CHARS = 80;
+
+/** The line a conversation is on, or null when it is the shared pool (nothing to pin to). */
+export function lineOf(space: PhotonSpace): string | null {
+  return space.phone && space.phone !== 'shared' ? space.phone : null;
+}
+
+/**
+ * Maps one stream message to an inbound payload, or null when it is not
+ * something a person said to moots.
+ */
+export function parsePhotonInbound(
+  space: PhotonSpace,
+  message: PhotonMessage,
+): InboundPayload | null {
+  if (message.direction !== 'inbound' || !message.sender?.id) return null;
+
+  const text = textOf(message.content);
+  if (text === null) return null;
+
+  return {
+    phone: message.sender.id,
+    text,
+    isGroup: space.type === 'group',
+    eventId: message.id,
+    line: lineOf(space),
+  };
+}
+
+function textOf(content: PhotonContent): string | null {
+  if (content.type === 'text' && 'text' in content) {
+    return content.text.trim() === '' ? null : content.text;
+  }
+  if (content.type === 'reaction' && 'emoji' in content) {
+    // A tapback on an invite is a real answer ("👍" means yes), so the AI
+    // sees it as a short line naming what was reacted to.
+    const target = content.target?.content;
+    const preview =
+      target?.type === 'text' && target.text ? target.text.slice(0, REACTION_PREVIEW_CHARS) : null;
+    return preview ? `(reacted ${content.emoji} to "${preview}")` : `(reacted ${content.emoji})`;
+  }
+  // Read receipts, typing, attachments, membership and rename events.
+  return null;
+}

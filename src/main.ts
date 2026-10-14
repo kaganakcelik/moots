@@ -1,6 +1,7 @@
 /**
  * Server entry point: reads configuration, builds the real adapters, and
- * starts the HTTP server and the background worker.
+ * starts the HTTP server, the background worker and, with Photon, the stream
+ * that delivers inbound texts.
  *
  * This is the one file that knows which concrete implementation sits behind
  * each port. Everything else receives its dependencies from here.
@@ -12,9 +13,12 @@ import { AnthropicAgent } from './adapters/anthropic/agent.js';
 import { connectPglite, connectPostgres } from './adapters/db/client.js';
 import { createStore } from './adapters/db/store.js';
 import { FakeEmail, FakeMessaging, systemClock } from './adapters/fakes/index.js';
-import { LinqMessaging } from './adapters/linq/client.js';
+import { PhotonMessaging } from './adapters/photon/client.js';
+import { parsePhotonInbound } from './adapters/photon/inbound.js';
+import { connectPhoton, type PhotonConnection } from './adapters/photon/spectrum.js';
 import { ResendEmail } from './adapters/resend/email.js';
 import type { Deps } from './app/deps.js';
+import { receiveInbound } from './app/inbox.js';
 import { DEFAULT_SETTINGS } from './config/constants.js';
 import { loadEnv } from './config/env.js';
 import { createHttpApp } from './http/app.js';
@@ -34,9 +38,22 @@ const database = env.DATABASE_URL
   : connectPglite('.data/pglite');
 await database.migrate();
 
+const photon: PhotonConnection | null =
+  env.MESSAGING_PROVIDER === 'photon'
+    ? await connectPhoton({
+        projectId: env.SPECTRUM_PROJECT_ID!,
+        projectSecret: env.SPECTRUM_PROJECT_SECRET!,
+      })
+    : null;
+
 function buildMessaging(): Messaging {
-  if (env.MESSAGING_PROVIDER === 'linq') {
-    return new LinqMessaging({ apiKey: env.LINQ_API_KEY!, fromNumber: env.LINQ_FROM_NUMBER! });
+  if (photon) {
+    return new PhotonMessaging({
+      transport: photon.transport,
+      lineType: photon.lineType,
+      onSimulatedGroup: (to) =>
+        log.warn({ to }, 'group chat simulated: Photon shared lines cannot create groups'),
+    });
   }
   // The "console" provider prints texts instead of sending them.
   const fake = new FakeMessaging();
@@ -73,18 +90,46 @@ const deps: Deps = {
 const worker = new Worker(deps);
 const app = createHttpApp({
   deps,
-  onInbound: () => worker.poke(),
-  linqWebhookSecret: env.LINQ_WEBHOOK_SECRET ?? null,
   adminToken: env.ADMIN_TOKEN ?? null,
-  smsNumber: env.LINQ_FROM_NUMBER ?? null,
+  smsNumber: env.MOOTS_NUMBER ?? null,
 });
 
+let shuttingDown = false;
+
+/**
+ * Feeds every text Photon delivers into the inbox, for the life of the
+ * process. If the stream ever ends on its own the server can no longer hear
+ * anyone, so it exits and lets the host restart it.
+ */
+async function receiveFromPhoton(connection: PhotonConnection): Promise<void> {
+  try {
+    for await (const [space, message] of connection.messages) {
+      const event = parsePhotonInbound(space, message);
+      if (!event) continue;
+      try {
+        const raw = { space: { id: space.id, type: space.type, phone: space.phone }, event };
+        if (await receiveInbound(deps, event, raw)) worker.poke();
+      } catch (error) {
+        log.error({ err: error, eventId: event.eventId }, 'could not save an inbound text');
+      }
+    }
+  } catch (error) {
+    if (!shuttingDown) log.fatal({ err: error }, 'Photon message stream failed');
+  }
+  if (!shuttingDown) {
+    log.fatal('Photon message stream ended; exiting so the host restarts the server');
+    process.exit(1);
+  }
+}
+
 worker.start();
+if (photon) void receiveFromPhoton(photon);
 const server = serve({ fetch: app.fetch, port: env.PORT }, (info) => {
   log.info(
     {
       port: info.port,
       messaging: env.MESSAGING_PROVIDER,
+      ...(photon ? { photonLines: photon.lineType } : {}),
       email: env.EMAIL_PROVIDER,
       model: env.AGENT_MODEL,
     },
@@ -95,7 +140,10 @@ const server = serve({ fetch: app.fetch, port: env.PORT }, (info) => {
 /** Finish in-flight work before exiting, so a deploy does not cut a reply in half. */
 async function shutdown(signal: string): Promise<void> {
   log.info({ signal }, 'shutting down');
+  shuttingDown = true;
   server.close();
+  // Stop taking new texts first; anything already saved is handled after a restart.
+  await photon?.stop();
   await worker.stop();
   await database.close();
   process.exit(0);

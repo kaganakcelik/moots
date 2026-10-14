@@ -1,6 +1,6 @@
 # Architecture
 
-moots has no app. A student texts a phone number, and this server is everything behind that number. Linq carries the messages, Claude reads and writes them, and the code in this repository decides what actually happens.
+moots has no app. A student texts a phone number, and this server is everything behind that number. Photon carries the messages, Claude reads and writes them, and the code in this repository decides what actually happens.
 
 ## The path of one text
 
@@ -8,11 +8,11 @@ moots has no app. A student texts a phone number, and this server is everything 
 student's iPhone
       │  iMessage
       ▼
-    Linq ──── POST /webhooks/linq ───▶ http/app.ts
-                                         │ 1. check the signature
-                                         │ 2. save the event (inbox)
+  Photon ── SDK message stream ──▶ main.ts
+                                         │ 1. keep only what a person wrote
+                                         │    (adapters/photon/inbound.ts)
+                                         │ 2. save the event (app/inbox.ts)
                                          │ 3. enqueue an `inbound` job
-                                         │ 4. answer 200
                                          ▼
                                     jobs/worker.ts ── picks up the job
                                          │
@@ -31,7 +31,8 @@ student's iPhone
                                   app/outbox.ts ── sendText
                                          │ logs the text, schedules a nudge
                                          ▼
-                               adapters/linq/client.ts ──▶ Linq ──▶ iPhone
+                              adapters/photon/client.ts ──▶ Photon ──▶ iPhone
+                                 (from the line the person texts)
 ```
 
 ## Layers
@@ -44,7 +45,7 @@ The code is organised as ports and adapters. Dependencies point inward: outer la
 | Ports          | `src/ports`                                      | Interfaces for storage, messaging, email, the agent and the clock                           | Domain               |
 | Agent contract | `src/agent`                                      | The system prompt and the tool definitions. Provider-independent.                           | Domain, ports        |
 | Application    | `src/app`                                        | Use cases: onboarding, requests, conversation. All product behavior.                        | Domain, ports, agent |
-| Adapters       | `src/adapters`                                   | Linq, Claude, Resend, Postgres, and fakes                                                   | Everything above     |
+| Adapters       | `src/adapters`                                   | Photon, Claude, Resend, Postgres, and fakes                                                 | Everything above     |
 | Entry points   | `src/http`, `src/jobs`, `src/cli`, `src/main.ts` | The web server, the worker, the simulator, and wiring                                       | Everything           |
 
 Two rules keep this honest:
@@ -52,7 +53,7 @@ Two rules keep this honest:
 - **`src/app` never imports from `src/adapters`.** It receives a `Deps` object (`src/app/deps.ts`) holding the ports. `src/main.ts` is the only place that decides which adapter sits behind each port.
 - **All SQL lives in `src/adapters/db/store.ts`.** Use cases call methods on the storage port.
 
-The payoff is that the whole product runs with no accounts. Tests and the simulator use an in-process Postgres (PGlite), fake messaging and email, and a clock that moves on command. Replacing Linq means writing one new file in `src/adapters`.
+The payoff is that the whole product runs with no accounts. Tests and the simulator use an in-process Postgres (PGlite), fake messaging and email, and a clock that moves on command. Replacing Photon means writing one new folder in `src/adapters` and changing `src/main.ts`; this is how the switch from Linq was done (see [decisions/0007](decisions/0007-photon-for-imessage.md)).
 
 ## AI and code
 
@@ -70,7 +71,7 @@ Claude has no tool that texts another user. It can file a request; code sends th
 
 ## Background work
 
-Anything that happens later, or that should not hold up an HTTP response, is a row in the `jobs` table:
+Anything that happens later, or that should not hold up the inbound stream, is a row in the `jobs` table:
 
 | Job       | When it runs                                         | What it does                                  |
 | --------- | ---------------------------------------------------- | --------------------------------------------- |
@@ -86,9 +87,9 @@ Because jobs live in the database, a restart or deploy loses nothing.
 
 ## Reliability rules
 
-- **Inbox first.** A webhook event is stored before it is acknowledged, so a crash cannot lose a text.
-- **Duplicates are dropped.** Linq may deliver an event twice; the event id is the inbox's primary key.
-- **Sends are idempotent.** Every outbound text carries a key that is stable across retries.
+- **Inbox first.** An inbound event is stored before anything acts on it, so a crash cannot lose a text that was received.
+- **Duplicates are dropped.** Photon may replay an event after a reconnect; the event id is the inbox's primary key.
+- **Sends are idempotent within a process.** Every outbound text carries a key that is stable across retries. Photon takes no key, so the adapter remembers recent keys in memory (see [photon.md](photon.md#idempotency)).
 - **Closing happens once.** `requests.close` only succeeds on an open request, so two paths racing to settle cannot both create a group.
 - **Spots are awarded in a transaction** with the request row locked.
 - **The user always hears something.** If the agent fails, the user gets a short apology and the failure is flagged.

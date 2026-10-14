@@ -4,7 +4,7 @@
 
 ## Decision
 
-Application logic (`src/app`) depends only on interfaces (`src/ports`). Linq, Claude, Resend and the database are adapters behind those interfaces, chosen in `src/main.ts`.
+Application logic (`src/app`) depends only on interfaces (`src/ports`). The messaging provider (now Photon), Claude, Resend and the database are adapters behind those interfaces, chosen in `src/main.ts`.
 
 Storage has one implementation, written against Postgres. Tests and the simulator run it on PGlite, a Postgres that runs inside the Node process.
 
@@ -16,7 +16,7 @@ Storage has one implementation, written against Postgres. Tests and the simulato
 
 ## Rejected
 
-- **Calling Linq and the database directly from handlers.** Fastest to write, but every test would need network mocks and the provider choice would be welded in.
+- **Calling the messaging provider and the database directly from handlers.** Fastest to write, but every test would need network mocks and the provider choice would be welded in.
 - **A hand-written in-memory fake for storage.** It would have to reimplement the transaction that awards spots and the query that finds candidates, and would drift from the real SQL. Running the real SQL on PGlite tests what production runs.
 - **A full ORM with repositories per entity.** More structure than a codebase this size needs.
 

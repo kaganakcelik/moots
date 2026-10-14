@@ -21,12 +21,15 @@ import type {
 export interface RecordedText {
   to: string;
   body: string;
+  /** The line it was sent from, when one was given. */
+  line: string | null;
 }
 
 export interface RecordedGroup {
   id: string;
   to: string[];
   body: string;
+  line: string | null;
 }
 
 /** Records texts and group chats instead of sending them. */
@@ -37,21 +40,31 @@ export class FakeMessaging implements Messaging {
   onSend: ((event: RecordedText | RecordedGroup) => void) | null = null;
   private readonly seenKeys = new Set<string>();
 
-  sendText(to: string, body: string, idempotencyKey: string): Promise<SentMessage> {
+  sendText(
+    to: string,
+    body: string,
+    idempotencyKey: string,
+    line: string | null = null,
+  ): Promise<SentMessage> {
     // Mirrors the real provider: a repeated key is accepted but not re-sent.
     if (!this.seenKeys.has(idempotencyKey)) {
       this.seenKeys.add(idempotencyKey);
-      const text = { to, body };
+      const text = { to, body, line };
       this.texts.push(text);
       this.onSend?.(text);
     }
     return Promise.resolve({ providerMessageId: randomUUID() });
   }
 
-  createGroupChat(to: string[], body: string, idempotencyKey: string): Promise<string> {
+  createGroupChat(
+    to: string[],
+    body: string,
+    idempotencyKey: string,
+    line: string | null = null,
+  ): Promise<string> {
     const existing = this.groups.find((g) => g.id === idempotencyKey);
     if (existing) return Promise.resolve(existing.id);
-    const group = { id: idempotencyKey, to, body };
+    const group = { id: idempotencyKey, to, body, line };
     this.groups.push(group);
     this.onSend?.(group);
     return Promise.resolve(group.id);

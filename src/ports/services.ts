@@ -2,7 +2,7 @@
  * Ports for outside services: messaging, email, the AI agent and the clock.
  *
  * The application layer depends only on these interfaces. Each has a real
- * adapter (Linq, Resend, Anthropic, the system clock) and a fake one, so the
+ * adapter (Photon, Resend, Anthropic, the system clock) and a fake one, so the
  * whole product runs in tests and in the terminal simulator with no accounts,
  * and a provider can be replaced by writing one new adapter.
  */
@@ -13,16 +13,31 @@ export interface SentMessage {
   providerMessageId: string | null;
 }
 
-/** Sends texts. Implemented by Linq in production. */
+/**
+ * Sends texts. Implemented by Photon in production.
+ *
+ * `line` is the number of ours to send from, for providers with several (see
+ * `User.linePhone`). Null lets the provider choose.
+ */
 export interface Messaging {
   /** Sends a one-to-one text. `idempotencyKey` makes a retried send safe. */
-  sendText(to: string, body: string, idempotencyKey: string): Promise<SentMessage>;
+  sendText(
+    to: string,
+    body: string,
+    idempotencyKey: string,
+    line?: string | null,
+  ): Promise<SentMessage>;
   /**
    * Starts a group chat containing our number and `to`, with `body` as the
-   * opening message. Linq rejects links in a chat's first message, so `body`
-   * must be plain text. Returns the provider's chat id.
+   * opening message. `body` must be plain text: a link in the first message
+   * hurts deliverability. Returns the provider's chat id.
    */
-  createGroupChat(to: string[], body: string, idempotencyKey: string): Promise<string>;
+  createGroupChat(
+    to: string[],
+    body: string,
+    idempotencyKey: string,
+    line?: string | null,
+  ): Promise<string>;
 }
 
 /** Sends the verification email. Implemented by Resend in production. */

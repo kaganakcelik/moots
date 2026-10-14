@@ -198,8 +198,11 @@ function requestStore(db: Db): RequestStore {
         .returning({ id: requests.id });
       return rows.length > 0;
     },
-    async setGroupChat(id, groupChatId) {
-      await db.update(requests).set({ groupChatId }).where(eq(requests.id, id));
+    async setGroupChat(id, groupChatId, linePhone) {
+      await db
+        .update(requests)
+        .set({ groupChatId, groupLinePhone: linePhone })
+        .where(eq(requests.id, id));
     },
   };
 }

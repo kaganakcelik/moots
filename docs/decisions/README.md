@@ -12,3 +12,4 @@ Add a new numbered file when you make a decision of that kind. Do not edit an ol
 | [0004](0004-email-link-with-confirm-button.md) | Email verification by link, with a confirm button         |
 | [0005](0005-on-demand-requests-in-waves.md)    | On-demand requests, invited in waves                      |
 | [0006](0006-haiku-as-default-model.md)         | Claude Haiku as the default model                         |
+| [0007](0007-photon-for-imessage.md)            | Photon for iMessage, received over the SDK stream         |

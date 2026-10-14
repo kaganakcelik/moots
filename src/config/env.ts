@@ -21,10 +21,12 @@ const schema = z
     DATABASE_URL: optional,
     ANTHROPIC_API_KEY: optional,
     AGENT_MODEL: z.string().default('claude-haiku-5-5'),
-    MESSAGING_PROVIDER: z.enum(['console', 'linq']).default('console'),
-    LINQ_API_KEY: optional,
-    LINQ_FROM_NUMBER: optional,
-    LINQ_WEBHOOK_SECRET: optional,
+    MESSAGING_PROVIDER: z.enum(['console', 'photon']).default('console'),
+    SPECTRUM_PROJECT_ID: optional,
+    SPECTRUM_PROJECT_SECRET: optional,
+    // The number people text, shown on the verification page. On Photon's free
+    // plan each tester may be given a different one, so it can be left empty.
+    MOOTS_NUMBER: optional,
     EMAIL_PROVIDER: z.enum(['console', 'resend']).default('console'),
     RESEND_API_KEY: optional,
     EMAIL_FROM: z.string().default('moots <verify@bemoots.com>'),
@@ -35,10 +37,9 @@ const schema = z
     const require = (key: keyof typeof env, why: string) => {
       if (!env[key]) ctx.addIssue({ code: 'custom', path: [key], message: `required ${why}` });
     };
-    if (env.MESSAGING_PROVIDER === 'linq') {
-      require('LINQ_API_KEY', 'when MESSAGING_PROVIDER=linq');
-      require('LINQ_FROM_NUMBER', 'when MESSAGING_PROVIDER=linq');
-      require('LINQ_WEBHOOK_SECRET', 'when MESSAGING_PROVIDER=linq');
+    if (env.MESSAGING_PROVIDER === 'photon') {
+      require('SPECTRUM_PROJECT_ID', 'when MESSAGING_PROVIDER=photon');
+      require('SPECTRUM_PROJECT_SECRET', 'when MESSAGING_PROVIDER=photon');
     }
     if (env.EMAIL_PROVIDER === 'resend') require('RESEND_API_KEY', 'when EMAIL_PROVIDER=resend');
     if (env.NODE_ENV === 'production') {

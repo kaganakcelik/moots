@@ -3,7 +3,7 @@
  *
  * Use cases are plain functions of `(deps, ...arguments)`. Nothing in the
  * application layer reaches for a global or constructs its own client, which
- * is what lets the same code run against Linq and Supabase in production and
+ * is what lets the same code run against Photon and Supabase in production and
  * against fakes and an in-process database in tests.
  */
 import type { Settings } from '../config/constants.js';

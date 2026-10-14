@@ -352,8 +352,10 @@ export async function settleRequest(deps: Deps, requestId: string): Promise<void
       request.location,
     ),
     `group:${requestId}`,
+    // Created on the requester's line: they started this, so the chat comes from the number they know.
+    requester.linePhone,
   );
-  await store.requests.setGroupChat(requestId, chatId);
+  await store.requests.setGroupChat(requestId, chatId, requester.linePhone);
   await enqueueForRequest(
     deps,
     JOB_KINDS.checkin,

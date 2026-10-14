@@ -42,13 +42,13 @@ Useful to know:
 ## How it works
 
 ```
-iPhone ─▶ Linq ─▶ webhook ─▶ job ─▶ Claude reads the text and calls tools
-                                        │
-                                        ▼
-                         code enforces the rules and sends texts ─▶ Linq ─▶ iPhone
+iPhone ─▶ Photon ─▶ SDK stream ─▶ job ─▶ Claude reads the text and calls tools
+                                            │
+                                            ▼
+                             code enforces the rules and sends texts ─▶ Photon ─▶ iPhone
 ```
 
-- **Linq** carries iMessages to and from our number.
+- **Photon** carries iMessages to and from our number. See [docs/photon.md](docs/photon.md).
 - **Claude** understands what people write and replies.
 - **Code** decides everything with consequences: who is invited, who gets a spot, when to nudge.
 - **Postgres** (Supabase) stores users, messages, requests and scheduled work.
@@ -62,8 +62,8 @@ src/
   ports/      interfaces for storage, messaging, email, the agent, the clock
   agent/      the system prompt and tool definitions
   app/        use cases: onboarding, requests, conversation
-  adapters/   Linq, Claude, Resend, Postgres, and fakes
-  http/       webhook, verification pages, admin endpoints
+  adapters/   Photon, Claude, Resend, Postgres, and fakes
+  http/       verification pages, admin endpoints
   jobs/       the background worker
   cli/        the terminal simulator
 tests/        unit and integration tests
@@ -79,10 +79,11 @@ Start with [docs/README.md](docs/README.md).
 - [Architecture](docs/architecture.md)
 - [Message flows](docs/message-flows.md)
 - [The agent](docs/agent.md)
+- [Photon (iMessage)](docs/photon.md)
 - [Operations and deploy](docs/operations.md)
 - [Known issues](docs/known-issues.md)
 - [Roadmap](docs/roadmap.md)
 
 ## Status
 
-Built and tested locally against fakes and an in-process database. Not yet run against the real Claude API, Linq, Resend or Supabase. [docs/known-issues.md](docs/known-issues.md) lists what to verify, and [docs/roadmap.md](docs/roadmap.md) gives the order.
+Built and tested locally against fakes and an in-process database, and the agent passes its eval set against the real Claude API. Not yet run against Photon, Resend or Supabase. [docs/known-issues.md](docs/known-issues.md) lists what to verify, and [docs/roadmap.md](docs/roadmap.md) gives the order.

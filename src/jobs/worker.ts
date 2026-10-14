@@ -78,7 +78,7 @@ export class Worker {
   }
 
   /**
-   * Looks for due jobs now instead of waiting for the next poll. The webhook
+   * Looks for due jobs now instead of waiting for the next poll. main.ts
    * calls this after saving an inbound text so the reply is not delayed.
    */
   poke(): void {

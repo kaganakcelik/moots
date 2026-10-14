@@ -19,32 +19,43 @@ Running, configuring and deploying the server.
 
 Copy `.env.example` to `.env`. With nothing set, the server runs fully local: an on-disk database in `.data/`, and texts and emails printed to the log.
 
-| Variable                                                  | Required                  | Notes                                                                                               |
-| --------------------------------------------------------- | ------------------------- | --------------------------------------------------------------------------------------------------- |
-| `NODE_ENV`                                                |                           | `development` (default), `test` or `production`                                                     |
-| `PORT`                                                    |                           | Default 3000                                                                                        |
-| `PUBLIC_BASE_URL`                                         | In production             | Verification links are built from it. Use the domain users will see, e.g. `https://go.bemoots.com`. |
-| `DATABASE_URL`                                            | In production             | Supabase connection string. Empty uses local PGlite.                                                |
-| `ANTHROPIC_API_KEY`                                       | To talk to Claude         |                                                                                                     |
-| `AGENT_MODEL`                                             |                           | Default `claude-haiku-5-5`                                                                          |
-| `MESSAGING_PROVIDER`                                      |                           | `console` (default) or `linq`                                                                       |
-| `LINQ_API_KEY`, `LINQ_FROM_NUMBER`, `LINQ_WEBHOOK_SECRET` | When provider is `linq`   | The number is E.164, e.g. `+15125550000`                                                            |
-| `EMAIL_PROVIDER`                                          |                           | `console` (default) or `resend`                                                                     |
-| `RESEND_API_KEY`                                          | When provider is `resend` |                                                                                                     |
-| `EMAIL_FROM`                                              |                           | Default `moots <verify@bemoots.com>`. The domain must be verified in Resend.                        |
-| `ADMIN_TOKEN`                                             | In production             | Bearer token for `/admin`. Use a long random string.                                                |
-| `TOS_URL`                                                 |                           | If set, sent once at the end of onboarding                                                          |
+| Variable                                         | Required                  | Notes                                                                                               |
+| ------------------------------------------------ | ------------------------- | --------------------------------------------------------------------------------------------------- |
+| `NODE_ENV`                                       |                           | `development` (default), `test` or `production`                                                     |
+| `PORT`                                           |                           | Default 3000                                                                                        |
+| `PUBLIC_BASE_URL`                                | In production             | Verification links are built from it. Use the domain users will see, e.g. `https://go.bemoots.com`. |
+| `DATABASE_URL`                                   | In production             | Supabase connection string. Empty uses local PGlite.                                                |
+| `ANTHROPIC_API_KEY`                              | To talk to Claude         |                                                                                                     |
+| `AGENT_MODEL`                                    |                           | Default `claude-haiku-5-5`                                                                          |
+| `MESSAGING_PROVIDER`                             |                           | `console` (default) or `photon`                                                                     |
+| `SPECTRUM_PROJECT_ID`, `SPECTRUM_PROJECT_SECRET` | When provider is `photon` | Photon dashboard → your project → Settings                                                          |
+| `MOOTS_NUMBER`                                   |                           | The number people text, for the "Back to iMessage" button. Empty on Photon's free plan.             |
+| `EMAIL_PROVIDER`                                 |                           | `console` (default) or `resend`                                                                     |
+| `RESEND_API_KEY`                                 | When provider is `resend` |                                                                                                     |
+| `EMAIL_FROM`                                     |                           | Default `moots <verify@bemoots.com>`. The domain must be verified in Resend.                        |
+| `ADMIN_TOKEN`                                    | In production             | Bearer token for `/admin`. Use a long random string.                                                |
+| `TOS_URL`                                        |                           | If set, sent once at the end of onboarding                                                          |
 
 The server refuses to start if a required variable is missing, and names every problem in one message.
+
+## Texting moots from a real phone (Photon free plan)
+
+No deploy or tunnel is needed: `npm run dev` on a laptop holds a connection to Photon and receives texts directly.
+
+1. In `.env`, set `MESSAGING_PROVIDER=photon`, `SPECTRUM_PROJECT_ID` and `SPECTRUM_PROJECT_SECRET` (Photon dashboard → project → Settings).
+2. In the dashboard's **Users** tab, add every phone that will test (up to 10 on the free plan).
+3. Run `npm run dev`, and text the number the dashboard shows for you.
+
+Group chats are simulated on the free plan: each member gets the intro as a one-to-one text marked "test mode". Everything else behaves as in production. Details and fixes for "Target not allowed" are in [photon.md](photon.md#testing-on-the-free-plan).
 
 ## First deploy
 
 1. **Supabase.** Create a project. Copy the connection string from Project Settings → Database. Use the transaction pooler string (port 6543); the client is configured for it.
 2. **Resend.** Add the `bemoots.com` domain and the DNS records Resend shows. Create an API key.
 3. **Verification domain.** Point a subdomain such as `go.bemoots.com` at the host. A link on your own domain is far less likely to look like phishing.
-4. **Linq.** Get the API key and number. Run `npm run linq:subscribe -- https://go.bemoots.com` and copy the signing secret it prints into `LINQ_WEBHOOK_SECRET`; it is shown only once. See [linq.md](linq.md).
+4. **Photon.** Be on the Business plan, so there is a dedicated number and group chats work. Set `MESSAGING_PROVIDER=photon`, the project id and secret, and `MOOTS_NUMBER`. No webhook or public URL is needed for texts: the server holds a connection to Photon. Follow the checklist in [photon.md](photon.md#moving-from-free-shared-number-to-business-dedicated-number) before publishing the number.
 5. **Host** (Railway or similar). Set the environment variables. Build command `npm ci && npm run build`. Release command `npm run db:migrate`. Start command `npm start`.
-6. **Check.** `GET /health` returns `{"ok":true}`. Text the number from a real phone.
+6. **Check.** `GET /health` returns `{"ok":true}`. The startup log shows `photonLines: "dedicated"`. Text the number from a real phone.
 
 ### Run one instance
 
@@ -101,7 +112,7 @@ Structured JSON, one line per event. Useful messages to search for:
 ## Costs to watch
 
 - **Claude.** Per-message cost is small on Haiku. Watch `inputTokens` in the logs; it grows with the conversation history limit (`agentHistoryLimit`).
-- **Linq.** Pricing unconfirmed. Per-line monthly fee is the likely shape.
+- **Photon.** Free for testing (10 users, no group chats). Business is $250 per dedicated line per month, and auto-scale adds lines as traffic grows: about 400–500 active users per line is Photon's guidance. Watch the line count in the dashboard.
 - **Resend.** One email per verification attempt.
 
 ## Backups

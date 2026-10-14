@@ -13,6 +13,11 @@ export const InboundPayload = z.object({
   text: z.string(),
   isGroup: z.boolean(),
   eventId: z.string(),
+  /**
+   * Our number the text arrived on, when the provider has several. Replies go
+   * out from the same one. Null on a shared pool, where there is none to pin.
+   */
+  line: z.string().nullable().default(null),
 });
 export type InboundPayload = z.infer<typeof InboundPayload>;
 

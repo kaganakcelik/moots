@@ -263,6 +263,12 @@ export const CASES: EvalCase[] = [
     ),
   },
   {
+    name: 'accepts an invite from a thumbs-up tapback',
+    setup: invited,
+    text: '(reacted 👍 to "Sam needs 2 for hoops at greg, 7pm tonight. you in? (if yes i\'ll put you in a group chat, so they\'ll see your number)")',
+    check: mustCall('respond_to_invite', (i) => (i.accept === true ? null : 'did not accept')),
+  },
+  {
     name: 'answers a question about an invite without accepting it',
     setup: invited,
     text: 'where is it?',

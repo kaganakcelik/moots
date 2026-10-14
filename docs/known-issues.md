@@ -4,13 +4,13 @@ What is risky, unconfirmed or deliberately limited in the current build. Delete 
 
 ## Not yet verified against real services
 
-| Area               | State                                                                                                                                                    | To close it                                                                                           |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| **Claude agent**   | Verified on 2026-10-13: the sample set (`npm run eval`) passes 17 of 17 on `claude-haiku-5-5`, twice in a row. Not yet tried in long real conversations. | Use `npm run sim` for a full onboarding and request, and add an eval case for anything it gets wrong. |
-| **Linq**           | Written from public docs.                                                                                                                                | Work through "To confirm in the sandbox" in [linq.md](linq.md).                                       |
-| **Resend**         | Written from the public API.                                                                                                                             | Send one real verification email.                                                                     |
-| **Supabase**       | The same SQL runs in tests on PGlite, but not yet against Supabase.                                                                                      | Run `npm run db:migrate` against a project and start the server.                                      |
-| **Prompt quality** | One round of tuning against the real model. 17 cases is a small sample.                                                                                  | Add cases from real conversations as they come in.                                                    |
+| Area               | State                                                                                                                                                                     | To close it                                                                                           |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| **Claude agent**   | Verified on 2026-10-14: the sample set (`npm run eval`) passes 21 of 21 on `claude-haiku-5-5`. Stress-tested in the simulator on 2026-10-13; see the open problems below. | Use `npm run sim` for a full onboarding and request, and add an eval case for anything it gets wrong. |
+| **Photon**         | Written from Photon's docs and SDK types (2026-10-14). Not yet run against the account. Group chats can't be tested on the free plan.                                     | Work through "To confirm" in [photon.md](photon.md#to-confirm).                                       |
+| **Resend**         | Written from the public API.                                                                                                                                              | Send one real verification email.                                                                     |
+| **Supabase**       | The same SQL runs in tests on PGlite, but not yet against Supabase.                                                                                                       | Run `npm run db:migrate` against a project and start the server.                                      |
+| **Prompt quality** | One round of tuning against the real model. 21 cases is a small sample.                                                                                                   | Add cases from real conversations as they come in.                                                    |
 
 ## Product risks
 
@@ -56,9 +56,25 @@ If the agent fails, the user gets the fallback text and has to send their messag
 
 If the server dies between closing an unfilled request and texting the requester, the retry sees the request already closed and does not send. Narrow window, low stakes.
 
-### A repeat crew reuses their old group chat
+### A repeat crew may reuse their old group chat
 
-Linq returns the existing chat when asked to create one with the same people. Fix by naming each group when created (`PUT /v3/chats/{id}` with `display_name`), which Linq says makes the next create produce a new chat.
+Unconfirmed with Photon: creating a group with exactly the same people may return their earlier chat, as it did with Linq. If it does, name each group when created (`space.rename(...)`) and check whether that forces a new chat.
+
+### A send retried after a restart can go out twice
+
+Photon's `space.send` takes no idempotency key, so `PhotonMessaging` de-duplicates retries in memory. If the server dies after Photon accepted a text but before it was recorded, the retry after restart sends it again. Narrow window. See [photon.md](photon.md#idempotency).
+
+### Texts sent while the server is down may be lost
+
+Unconfirmed whether Photon's stream replays texts that arrived while the server was stopped (a deploy, a crash). If it doesn't, those texts are never answered. Test this first; the fix would be a reconciliation step at startup or a backup webhook. See [photon.md](photon.md#to-confirm).
+
+### Group chats only exist on Photon Business
+
+On the free and Pro plans the adapter simulates the group by texting each member the intro. Real group behavior (who can see whom, Android members, the 3-member minimum) can only be checked after upgrading.
+
+### One person on two handles is two users
+
+iMessage can send from a phone number or an Apple ID email. moots keys users by whichever handle arrives, so someone who texts from both would get two profiles. Rare; merge by hand if it happens.
 
 ### Quiet-hours math ignores daylight saving changes
 
@@ -84,5 +100,5 @@ Flags are closed by setting `resolved_at` in the database.
 
 - Should moots tell the requester who declined, or only who joined? Currently only who joined.
 - Should people who said yes be told when a request ends partially filled? Currently they learn from the group chat.
-- What should happen when a request needs 1 person and Linq's group minimum is 3 members? See [linq.md](linq.md).
+- What should happen when a request needs 1 person, if Photon's group minimum of 3 does not count our own number? See [photon.md](photon.md#to-confirm).
 - Should skill level affect matching? It is collected but unused.

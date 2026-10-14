@@ -40,7 +40,12 @@ export async function sendText(
 
   const now = deps.clock.now();
   const level = options.level ?? 0;
-  const sent = await deps.messaging.sendText(user.phone, body, options.idempotencyKey);
+  const sent = await deps.messaging.sendText(
+    user.phone,
+    body,
+    options.idempotencyKey,
+    user.linePhone,
+  );
   const message = await deps.store.messages.insert({
     userId: user.id,
     direction: 'outbound',

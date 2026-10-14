@@ -42,6 +42,7 @@ export interface UserStore {
         | 'skillLevel'
         | 'homeArea'
         | 'availability'
+        | 'linePhone'
       >
     >,
   ): Promise<User>;
@@ -124,7 +125,7 @@ export interface RequestStore {
    * makes closing safe to attempt from two places at once.
    */
   close(id: string, status: Exclude<RequestStatus, 'open'>, at: Date): Promise<boolean>;
-  setGroupChat(id: string, groupChatId: string): Promise<void>;
+  setGroupChat(id: string, groupChatId: string, linePhone: string | null): Promise<void>;
 }
 
 export interface InviteWithRequest {
@@ -192,7 +193,7 @@ export interface JobStore {
 export interface InboxStore {
   /**
    * Records a provider event. Returns false if this event id was already
-   * stored, which is how duplicate webhook deliveries are dropped.
+   * stored, which is how a replayed or repeated delivery is dropped.
    */
   insertIfNew(eventId: string, payload: unknown, at: Date): Promise<boolean>;
 }

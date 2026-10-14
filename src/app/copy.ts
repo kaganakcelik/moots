@@ -39,8 +39,8 @@ export function invite(d: InviteDetails): string {
 }
 
 /**
- * The opening message of a group chat. Must stay plain text: Linq rejects a
- * chat whose first message contains a link.
+ * The opening message of a group chat. Must stay plain text: Apple holds back
+ * links in a new conversation's first message, and it looks automated.
  */
 export function groupIntro(names: string[], activity: ActivityId, when: string, location: string) {
   return `moots here. ${joinNames(names)}: ${casualName(activity)} at ${location}, ${when}. have fun, i'll stay out of the way.`;

@@ -11,7 +11,6 @@ npm run check        # typecheck + lint + format check + tests. Run before finis
 npm test             # tests only
 npm run sim          # text moots from the terminal (needs ANTHROPIC_API_KEY). Run it in several terminals to play several phones in one shared world.
 npm run eval         # sample messages against the real model. Costs a few cents per run.
-npm run linq:subscribe -- https://host   # create the Linq webhook; prints the signing secret once
 npm run db:generate  # after editing src/adapters/db/schema.ts
 npm run format       # prettier
 ```
@@ -24,7 +23,7 @@ Ports and adapters. Full detail in `docs/architecture.md`.
 - `src/ports`: interfaces. `src/app` depends only on these.
 - `src/agent`: system prompt and tool definitions.
 - `src/app`: all product behavior, as functions of `(deps, ...args)`.
-- `src/adapters`: Linq, Claude, Resend, Postgres, fakes.
+- `src/adapters`: Photon, Claude, Resend, Postgres, fakes.
 - `src/main.ts`: the only place that picks concrete adapters.
 
 ## Rules that must hold
@@ -62,7 +61,9 @@ Do not reopen these without the user asking. Reasons are in `docs/decisions/`.
 
 ## Current state
 
-As of 2026-10-13: the agent passes the full eval set on `claude-haiku-5-5` against the real API. Linq (sandbox account exists), Resend and Supabase have not been exercised yet. `docs/known-issues.md` lists what to verify; `docs/roadmap.md` has the order.
+As of 2026-10-14: the agent passes the full eval set (21 cases) on `claude-haiku-5-5` against the real API. Messaging moved from Linq to Photon (see `docs/photon.md` and `docs/decisions/0007-photon-for-imessage.md`). Photon is written from its docs and not yet run against the account. Testing is on Photon's free plan: 10 allowlisted phones, group chats simulated. Production will be Business. Resend and Supabase have not been exercised yet. `docs/known-issues.md` lists what to verify; `docs/roadmap.md` has the order.
+
+Photon delivers inbound texts over the SDK stream consumed in `src/main.ts`, not webhooks. Every send names the line the person texts (`users.line_phone`); keep it that way, because with several lines the SDK otherwise sends from a random number.
 
 The agent ends each turn by calling the `send_reply` tool. Do not switch it back to structured output: that made the model skip its other tools (see `docs/agent.md`).
 

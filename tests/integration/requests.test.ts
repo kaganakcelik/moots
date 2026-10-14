@@ -78,7 +78,7 @@ describe('requests', () => {
     expect([...app.messaging.groups[0]!.to].sort()).toEqual(
       [kagan.phone, sam!.phone, alex!.phone].sort(),
     );
-    // Plain text only: Linq rejects a link in a chat's first message.
+    // Plain text only: a link in a new chat's first message hurts deliverability.
     expect(app.messaging.groups[0]!.body).not.toMatch(/https?:/);
     expect((await app.deps.store.requests.findById(requestId))!.status).toBe('filled');
 

@@ -48,6 +48,8 @@ export const users = pgTable('users', {
   skillLevel: text('skill_level'),
   homeArea: text('home_area'),
   availability: text('availability'),
+  // Our number this person texts. With several lines, replies must come from it.
+  linePhone: text('line_phone'),
   createdAt: instant('created_at').notNull(),
 });
 
@@ -90,7 +92,7 @@ export const emailVerifications = pgTable('email_verifications', {
   createdAt: instant('created_at').notNull(),
 });
 
-/** Raw provider webhook events. The primary key is what drops duplicate deliveries. */
+/** Inbound provider events as received. The primary key is what drops duplicate deliveries. */
 export const inboundEvents = pgTable('inbound_events', {
   id: text('id').primaryKey(),
   payload: jsonb('payload').notNull(),
@@ -132,6 +134,8 @@ export const requests = pgTable(
     status: text('status').$type<RequestStatus>().notNull().default('open'),
     expiresAt: instant('expires_at').notNull(),
     groupChatId: text('group_chat_id'),
+    // The line the group chat was created on; later sends into the chat must use it.
+    groupLinePhone: text('group_line_phone'),
     createdAt: instant('created_at').notNull(),
     closedAt: instant('closed_at'),
   },

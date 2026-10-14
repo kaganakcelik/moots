@@ -90,6 +90,10 @@ export async function handleInbound(deps: Deps, event: InboundPayload): Promise<
   const { store } = deps;
   const found = await store.users.findOrCreateByPhone(event.phone, now);
   let user = found.user;
+  // Replies go out from the number they just texted, so keep it current.
+  if (event.line && event.line !== user.linePhone) {
+    user = await store.users.update(user.id, { linePhone: event.line });
+  }
 
   await store.messages.insert({
     userId: user.id,

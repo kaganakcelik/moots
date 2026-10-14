@@ -2,8 +2,12 @@ import type Anthropic from '@anthropic-ai/sdk';
 import { describe, expect, it } from 'vitest';
 import { AnthropicAgent } from '../../src/adapters/anthropic/agent.js';
 import { silentLogger } from '../../src/adapters/fakes/index.js';
-import { LinqError, LinqMessaging } from '../../src/adapters/linq/client.js';
-import { parseLinqInbound } from '../../src/adapters/linq/webhook.js';
+import {
+  PhotonMessaging,
+  type PhotonTransport,
+  SIMULATED_GROUP_PREFIX,
+} from '../../src/adapters/photon/client.js';
+import { parsePhotonInbound } from '../../src/adapters/photon/inbound.js';
 import { renderTurn, SYSTEM_PROMPT } from '../../src/agent/prompt.js';
 import type { AgentTurn } from '../../src/ports/services.js';
 
@@ -161,92 +165,140 @@ describe('prompt', () => {
   });
 });
 
-describe('LinqMessaging', () => {
-  const capture = (status: number, body: unknown) => {
-    const calls: { url: string; body: unknown; auth: string | null }[] = [];
-    const fetchStub: typeof fetch = (input, init) => {
-      calls.push({
-        // eslint-disable-next-line @typescript-eslint/no-base-to-string
-        url: String(input),
-        body: JSON.parse(init?.body as string) as unknown,
-        auth: new Headers(init?.headers).get('authorization'),
-      });
-      return Promise.resolve(new Response(JSON.stringify(body), { status }));
+describe('PhotonMessaging', () => {
+  /** Records what the adapter asked the SDK to do. */
+  const fakeTransport = () => {
+    const calls: {
+      op: 'direct' | 'group';
+      to: string | string[];
+      body: string;
+      line: string | null;
+    }[] = [];
+    const transport: PhotonTransport = {
+      sendDirect: (to, body, line) => {
+        calls.push({ op: 'direct', to, body, line });
+        return Promise.resolve(`msg-${calls.length}`);
+      },
+      createGroup: (to, body, line) => {
+        calls.push({ op: 'group', to, body, line });
+        return Promise.resolve('any;+;group-1');
+      },
     };
-    return { calls, fetchStub };
+    return { calls, transport };
   };
 
-  it('sends a one-to-one text with an idempotency key', async () => {
-    const { calls, fetchStub } = capture(200, { chat_id: 'c1', message: { id: 'm1' } });
-    const linq = new LinqMessaging({ apiKey: 'key', fromNumber: '+15125550000', fetch: fetchStub });
+  it('sends a text from the line the person texted', async () => {
+    const { calls, transport } = fakeTransport();
+    const photon = new PhotonMessaging({ transport, lineType: 'dedicated' });
 
-    expect(await linq.sendText('+15125550100', 'hey', 'reply:1')).toEqual({
-      providerMessageId: 'm1',
+    expect(await photon.sendText('+15125550100', 'hey', 'reply:1', '+15125559999')).toEqual({
+      providerMessageId: 'msg-1',
     });
-    expect(calls[0]).toEqual({
-      url: 'https://api.linqapp.com/api/partner/v3/messages',
-      auth: 'Bearer key',
-      body: {
-        to: ['+15125550100'],
-        message: { parts: [{ type: 'text', value: 'hey' }], idempotency_key: 'reply:1' },
-      },
-    });
+    expect(calls).toEqual([
+      { op: 'direct', to: '+15125550100', body: 'hey', line: '+15125559999' },
+    ]);
   });
 
-  it('creates a group chat from our number and returns its id', async () => {
-    const { calls, fetchStub } = capture(200, { chat: { id: 'group-1', is_group: true } });
-    const linq = new LinqMessaging({ apiKey: 'key', fromNumber: '+15125550000', fetch: fetchStub });
+  it('does not send twice when the same send is retried', async () => {
+    const { calls, transport } = fakeTransport();
+    const photon = new PhotonMessaging({ transport, lineType: 'dedicated' });
 
-    expect(await linq.createGroupChat(['+1', '+2'], 'moots here', 'group:9')).toBe('group-1');
-    expect(calls[0]!.url).toBe('https://api.linqapp.com/api/partner/v3/chats');
-    expect(calls[0]!.body).toMatchObject({ from: '+15125550000', to: ['+1', '+2'] });
+    await photon.sendText('+1', 'hey', 'reply:1');
+    await photon.sendText('+1', 'hey', 'reply:1');
+    expect(calls).toHaveLength(1);
   });
 
-  it('raises an error carrying the status when Linq rejects a request', async () => {
-    const { fetchStub } = capture(403, { error: 'line flagged' });
-    const linq = new LinqMessaging({ apiKey: 'key', fromNumber: '+1', fetch: fetchStub });
-    await expect(linq.sendText('+2', 'hey', 'k')).rejects.toBeInstanceOf(LinqError);
+  it('creates a real group chat on a dedicated line', async () => {
+    const { calls, transport } = fakeTransport();
+    const photon = new PhotonMessaging({ transport, lineType: 'dedicated' });
+
+    expect(await photon.createGroupChat(['+1', '+2'], 'moots here', 'group:9')).toBe(
+      'any;+;group-1',
+    );
+    expect(calls).toEqual([{ op: 'group', to: ['+1', '+2'], body: 'moots here', line: null }]);
+  });
+
+  it('simulates a group chat on a shared line by texting each member', async () => {
+    const { calls, transport } = fakeTransport();
+    const simulated: string[][] = [];
+    const photon = new PhotonMessaging({
+      transport,
+      lineType: 'shared',
+      onSimulatedGroup: (to) => simulated.push(to),
+    });
+
+    const id = await photon.createGroupChat(['+1', '+2'], 'moots here', 'group:9');
+    expect(id).toBe('simulated:group:9');
+    expect(calls.map((c) => [c.op, c.to])).toEqual([
+      ['direct', '+1'],
+      ['direct', '+2'],
+    ]);
+    expect(calls[0]!.body).toBe(`${SIMULATED_GROUP_PREFIX}\n\nmoots here`);
+    expect(simulated).toEqual([['+1', '+2']]);
   });
 });
 
-describe('parseLinqInbound', () => {
-  const event = (data: Record<string, unknown>) => ({
-    event_type: 'message.received',
-    event_id: 'evt-1',
-    data: {
-      chat: { id: 'chat-1', is_group: false },
-      sender_handle: { handle: '+15125550100' },
-      parts: [{ type: 'text', value: 'hi' }],
-      ...data,
-    },
+describe('parsePhotonInbound', () => {
+  const dm = { id: 'any;-;+15125550100', type: 'dm' as const, phone: '+15125559999' };
+  const message = (content: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({
+    id: 'spc-msg-1',
+    direction: 'inbound' as const,
+    sender: { id: '+15125550100' },
+    content: content as { type: string },
+    ...extra,
   });
 
-  it('reads the sender, text and group flag', () => {
-    expect(parseLinqInbound(event({}))).toEqual({
+  it('reads the sender, text and line of a direct message', () => {
+    expect(parsePhotonInbound(dm, message({ type: 'text', text: 'hi' }))).toEqual({
       phone: '+15125550100',
       text: 'hi',
       isGroup: false,
-      eventId: 'evt-1',
+      eventId: 'spc-msg-1',
+      line: '+15125559999',
     });
-    expect(parseLinqInbound(event({ chat: { id: 'c', is_group: true } }))?.isGroup).toBe(true);
   });
 
-  it('joins several text parts and skips media', () => {
-    const parsed = parseLinqInbound(
-      event({
-        parts: [
-          { type: 'text', value: 'look' },
-          { type: 'media', url: 'https://cdn.linqapp.com/x.jpg' },
-          { type: 'text', value: 'at this' },
-        ],
-      }),
+  it('marks group messages, and keeps no line for the shared pool', () => {
+    const group = { id: 'any;+;g', type: 'group' as const, phone: 'shared' };
+    const parsed = parsePhotonInbound(group, message({ type: 'text', text: 'yo' }));
+    expect(parsed?.isGroup).toBe(true);
+    expect(parsed?.line).toBeNull();
+  });
+
+  it('accepts an Apple ID email as the sender handle', () => {
+    const parsed = parsePhotonInbound(
+      dm,
+      message({ type: 'text', text: 'hi' }, { sender: { id: 'sam@icloud.com' } }),
     );
-    expect(parsed?.text).toBe('look\nat this');
+    expect(parsed?.phone).toBe('sam@icloud.com');
   });
 
-  it('returns null for a message with no text, and for malformed payloads', () => {
-    expect(parseLinqInbound(event({ parts: [{ type: 'media', url: 'x' }] }))).toBeNull();
-    expect(parseLinqInbound({ event_type: 'message.received' })).toBeNull();
-    expect(parseLinqInbound('not json')).toBeNull();
+  it('turns a tapback into a line naming what was reacted to', () => {
+    const reaction = message({
+      type: 'reaction',
+      emoji: '👍',
+      target: {
+        content: { type: 'text', text: 'Sam needs 2 for hoops at greg, 6pm tonight. you in?' },
+      },
+    });
+    expect(parsePhotonInbound(dm, reaction)?.text).toBe(
+      '(reacted 👍 to "Sam needs 2 for hoops at greg, 6pm tonight. you in?")',
+    );
+  });
+
+  it('ignores read receipts, typing, attachments, our own sends and unknown types', () => {
+    for (const content of [
+      { type: 'read' },
+      { type: 'typing', state: 'start' },
+      { type: 'attachment', id: 'a', name: 'IMG.HEIC', mimeType: 'image/heic' },
+      { type: 'addMember', members: ['+1'] },
+      { type: 'something_new' },
+      { type: 'text', text: '   ' },
+    ]) {
+      expect(parsePhotonInbound(dm, message(content))).toBeNull();
+    }
+    expect(
+      parsePhotonInbound(dm, message({ type: 'text', text: 'hi' }, { direction: 'outbound' })),
+    ).toBeNull();
   });
 });

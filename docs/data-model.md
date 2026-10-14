@@ -17,15 +17,16 @@ Never change the database by hand. A change that is not in `drizzle/` will be mi
 
 One row per phone number.
 
-| Column                                     | Notes                                                                                        |
-| ------------------------------------------ | -------------------------------------------------------------------------------------------- |
-| `phone`                                    | E.164, unique. The user's identity. Stored from the first text.                              |
-| `first_name`                               | Set at the name step. Shown to other users in invites; nothing else about a user is.         |
-| `email`                                    | Unique. Written only when verified, so an unverified address never blocks its real owner.    |
-| `email_verified_at`                        |                                                                                              |
-| `onboarding_step`                          | `awaiting_name`, `awaiting_email`, `awaiting_verification`, `awaiting_interests` or `active` |
-| `opted_out_at`                             | Set means send nothing. Data is kept so they can return.                                     |
-| `skill_level`, `home_area`, `availability` | Empty until asked for, right before a first match                                            |
+| Column                                     | Notes                                                                                                                                                                                                                                             |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `phone`                                    | The handle Apple reports: usually E.164, sometimes an Apple ID email. Unique; the user's identity. Stored from the first text.                                                                                                                    |
+| `first_name`                               | Set at the name step. Shown to other users in invites; nothing else about a user is.                                                                                                                                                              |
+| `email`                                    | Unique. Written only when verified, so an unverified address never blocks its real owner.                                                                                                                                                         |
+| `email_verified_at`                        |                                                                                                                                                                                                                                                   |
+| `onboarding_step`                          | `awaiting_name`, `awaiting_email`, `awaiting_verification`, `awaiting_interests` or `active`                                                                                                                                                      |
+| `opted_out_at`                             | Set means send nothing. Data is kept so they can return.                                                                                                                                                                                          |
+| `skill_level`, `home_area`, `availability` | Empty until asked for, right before a first match                                                                                                                                                                                                 |
+| `line_phone`                               | Our number this person texts. Every reply is sent from it, so with several Photon lines nobody hears from an unfamiliar number. Null on the shared pool. Updated on each inbound text. See [photon.md](photon.md#lines-why-every-send-names-one). |
 
 A row with only a phone and `awaiting_name` is someone who texted once and never answered. Counting those gives the drop-off at the first question.
 
@@ -43,7 +44,7 @@ One row per link sent. Only a SHA-256 hash of the token is stored, so a leaked d
 
 ### `inbound_events`
 
-The raw webhook payloads from Linq, keyed by Linq's event id. The primary key is what makes a duplicate delivery a no-op. Also useful for debugging what Linq actually sent.
+Inbound events as received from Photon's message stream (the space and the parsed text), keyed by Photon's message id. The primary key is what makes a replayed delivery a no-op. Also useful for debugging what Photon actually sent.
 
 ### `messages`
 
@@ -63,13 +64,14 @@ This table is the agent's conversation history, the audit trail, and the source 
 
 One row per "I need people for X".
 
-| Column                          | Notes                                                                                         |
-| ------------------------------- | --------------------------------------------------------------------------------------------- |
-| `spots`                         | How many other people the requester wants                                                     |
-| `starts_at`, `location`, `note` |                                                                                               |
-| `status`                        | `open`, `filled`, `partial` (some spots), `unfilled` (nobody) or `cancelled`                  |
-| `expires_at`                    | When moots stops looking: 15 minutes before the start, but at least 20 minutes after creation |
-| `group_chat_id`                 | Linq's chat id, once the group exists                                                         |
+| Column                          | Notes                                                                                                |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `spots`                         | How many other people the requester wants                                                            |
+| `starts_at`, `location`, `note` |                                                                                                      |
+| `status`                        | `open`, `filled`, `partial` (some spots), `unfilled` (nobody) or `cancelled`                         |
+| `expires_at`                    | When moots stops looking: 15 minutes before the start, but at least 20 minutes after creation        |
+| `group_chat_id`                 | Photon's chat id, once the group exists (`simulated:…` on the free plan, where groups are simulated) |
+| `group_line_phone`              | The line the group chat was created on (the requester's). Sends into the chat must name it.          |
 
 A request leaves `open` exactly once. The update that closes it has `where status = 'open'`, so concurrent attempts cannot both succeed.
 

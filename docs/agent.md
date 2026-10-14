@@ -71,6 +71,8 @@ The prompt explains reasons, not just rules ("a needless nudge makes people bloc
 
 The activity list in the prompt and in the tool schemas is generated from `src/domain/activities.ts`. Add an activity there and both update.
 
+iMessage tapbacks reach the agent as text, written by the Photon adapter: `(reacted 👍 to "Sam needs 2 for hoops…")`. The prompt says 👍 or ❤️ on an invite is a yes, 👎 is a no, and other reactions are not answers. An eval case covers the thumbs-up.
+
 ## The model
 
 Set by `AGENT_MODEL`. The default is `claude-haiku-5-5`: the work is short texts and simple tools, replies need to be fast, and it costs about 40 times less than Opus. `claude-sonnet-5-5` is the step up if Haiku misreads too much.
