@@ -69,6 +69,9 @@ const active = async (app: TestApp) => {
   return user;
 };
 
+/** An onboarded user with nobody else on moots yet. */
+const alone = (app: TestApp) => app.onboardedUser('Kagan', ['basketball', 'pickleball']);
+
 /** An onboarded user who has just been invited to someone else's game. */
 const invited = async (app: TestApp) => {
   const requester = await app.onboardedUser('Sam', ['basketball']);
@@ -201,15 +204,29 @@ export const CASES: EvalCase[] = [
     }),
   },
   {
-    name: 'is honest when nobody else is signed up for the activity',
-    setup: active,
-    // Kagan is the only pickleball player in this setup.
+    name: 'is honest when there is nobody to ask at all',
+    setup: alone,
     text: 'need 2 for pickleball at whitaker courts tonight at 7',
     check: all(mustCall('create_request'), (o) =>
       /on it|asking around|if (someone|anyone) joins/i.test(o.messages.join(' '))
         ? ['reply implies people are being asked, but the request closed']
         : [],
     ),
+  },
+  {
+    name: 'says it is asking people to try an activity nobody has listed',
+    // Others are on moots, but Kagan is the only one who listed pickleball.
+    setup: active,
+    text: 'need 2 for pickleball at whitaker courts tonight at 7',
+    check: all(mustCall('create_request'), (o) => {
+      const reply = o.messages.join(' ');
+      const problems: string[] = [];
+      if (!/listed|try/i.test(reply)) problems.push('reply does not say nobody has listed it');
+      if (/nobody (else )?(is )?(signed up|around)|didn't go out|closed/i.test(reply)) {
+        problems.push('reply says nobody is being asked, but others are');
+      }
+      return problems;
+    }),
   },
   {
     name: 'says invites wait until morning when asked late at night',

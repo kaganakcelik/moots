@@ -29,13 +29,22 @@ export interface InviteDetails {
   location: string;
 }
 
-/** The one-to-one text asking someone to join a request. */
+const SHARES_NUMBER = "(if yes i'll put you in a group chat, so they'll see your number)";
+
+/** The one-to-one text asking someone who listed the activity to join a request. */
 export function invite(d: InviteDetails): string {
   const need = d.spots === 1 ? '1 more' : `${d.spots}`;
-  return (
-    `${d.requesterFirstName} needs ${need} for ${casualName(d.activity)} at ${d.location}, ${d.when}. you in? ` +
-    `(if yes i'll put you in a group chat, so they'll see your number)`
-  );
+  return `${d.requesterFirstName} needs ${need} for ${casualName(d.activity)} at ${d.location}, ${d.when}. you in? ${SHARES_NUMBER}`;
+}
+
+/**
+ * The invite for someone who did not list the activity, sent once people who
+ * did run short. It says so, because an unexplained invite for a sport they
+ * never mentioned reads like spam. A yes adds the activity to their interests.
+ */
+export function inviteToTry(d: InviteDetails): string {
+  const need = d.spots === 1 ? '1 more' : `${d.spots}`;
+  return `${d.requesterFirstName} needs ${need} for ${casualName(d.activity)} at ${d.location}, ${d.when}. it's not on your list, but would you be down to try it? ${SHARES_NUMBER}`;
 }
 
 /**

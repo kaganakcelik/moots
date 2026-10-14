@@ -163,14 +163,70 @@ describe('requests', () => {
     expect(invitesToSam).toHaveLength(2);
   });
 
-  it('only invites people interested in that activity, and never the requester', async () => {
+  it('asks people who listed the activity first, and never the requester', async () => {
     const runner = await app.onboardedUser('Runner', ['running']);
     const [sam] = await hoopers(1);
-    idOf(await hoopRequest(2));
+    const result = await hoopRequest(2);
+    expect(result).toMatchObject({ eligiblePeople: 2, interestedPeople: 1 });
     await app.worker.runUntilIdle();
 
+    // Wave 1 is the match alone, with the usual invite.
     expect(invited()).toEqual([sam!.phone]);
-    expect(app.messaging.textsTo(runner.phone)).toHaveLength(0);
+    expect(app.messaging.lastTextTo(sam!.phone)).toContain('you in?');
+    expect(app.messaging.textsTo(kagan.phone)).toHaveLength(0);
+
+    // Matches have run out, so wave 2 asks everyone else whether they would try it.
+    await app.advance(10 * MINUTE);
+    expect(app.messaging.lastTextTo(runner.phone)).toContain(
+      "it's not on your list, but would you be down to try it?",
+    );
+  });
+
+  it('goes straight to everyone else when nobody listed the activity', async () => {
+    const [runner, lifter] = await Promise.all([
+      app.onboardedUser('Runner', ['running']),
+      app.onboardedUser('Lifter', ['gym']),
+    ]);
+    const result = await createRequest(app.deps, kagan, {
+      activity: 'pickleball',
+      spots: 2,
+      startsAt: TONIGHT,
+      location: 'whitaker',
+    });
+    expect(result).toMatchObject({ ok: true, eligiblePeople: 2, interestedPeople: 0 });
+    await app.worker.runUntilIdle();
+
+    for (const person of [runner, lifter]) {
+      expect(app.messaging.lastTextTo(person.phone)).toContain('would you be down to try it?');
+    }
+  });
+
+  it('adds the activity to the interests of someone who says yes to trying it', async () => {
+    const [runner, lifter] = await Promise.all([
+      app.onboardedUser('Runner', ['running']),
+      app.onboardedUser('Lifter', ['gym']),
+    ]);
+    const requestId = idOf(
+      await createRequest(app.deps, kagan, {
+        activity: 'pickleball',
+        spots: 2,
+        startsAt: TONIGHT,
+        location: 'whitaker',
+      }),
+    );
+    await app.worker.runUntilIdle();
+
+    expect(await respondToInvite(app.deps, runner, requestId, true)).toMatchObject({
+      outcome: 'accepted',
+    });
+    expect(await respondToInvite(app.deps, lifter, requestId, false)).toMatchObject({
+      outcome: 'declined',
+    });
+    expect((await app.deps.store.users.getInterests(runner.id)).activities).toEqual([
+      'running',
+      'pickleball',
+    ]);
+    expect((await app.deps.store.users.getInterests(lifter.id)).activities).toEqual(['gym']);
   });
 
   it('does not invite people who opted out', async () => {

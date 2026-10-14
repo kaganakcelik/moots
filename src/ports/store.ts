@@ -135,14 +135,20 @@ export interface InviteWithRequest {
 }
 
 export interface InviteStore {
-  createMany(requestId: string, userIds: string[], wave: number, sentAt: Date): Promise<void>;
+  createMany(
+    requestId: string,
+    invitees: { userId: string; matchedInterest: boolean }[],
+    wave: number,
+    sentAt: Date,
+  ): Promise<void>;
   listForRequest(requestId: string): Promise<Invite[]>;
   /** Invites this user has not answered, on requests that are still open. */
   listOpenForUser(userId: string): Promise<InviteWithRequest[]>;
   find(requestId: string, userId: string): Promise<Invite | null>;
   /**
-   * People who could still be invited to this request: verified, interested in
-   * its activity, not opted out, not the requester, not already invited.
+   * People who could still be invited to this request: onboarded, not opted
+   * out, not the requester, not already invited. Each is marked by whether
+   * they listed the request's activity.
    * `since` is the start of the rolling window used to count recent invites.
    */
   findCandidates(requestId: string, since: Date): Promise<Candidate[]>;

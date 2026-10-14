@@ -209,11 +209,19 @@ function requestStore(db: Db): RequestStore {
 
 function inviteStore(db: Db): InviteStore {
   return {
-    async createMany(requestId, userIds, wave, sentAt) {
-      if (userIds.length === 0) return;
+    async createMany(requestId, invitees, wave, sentAt) {
+      if (invitees.length === 0) return;
       await db
         .insert(invites)
-        .values(userIds.map((userId) => ({ requestId, userId, wave, sentAt })))
+        .values(
+          invitees.map(({ userId, matchedInterest }) => ({
+            requestId,
+            userId,
+            wave,
+            matchedInterest,
+            sentAt,
+          })),
+        )
         .onConflictDoNothing();
     },
 
@@ -254,19 +262,23 @@ function inviteStore(db: Db): InviteStore {
         .from(invites)
         .where(eq(invites.requestId, requestId));
 
+      // Everyone who could be asked, with whether they listed this activity.
       const eligible = await db
-        .select({ userId: users.id })
+        .select({ userId: users.id, interest: userInterests.activity })
         .from(users)
-        .innerJoin(userInterests, eq(userInterests.userId, users.id))
+        .leftJoin(
+          userInterests,
+          and(eq(userInterests.userId, users.id), eq(userInterests.activity, request.activity)),
+        )
         .where(
           and(
-            eq(userInterests.activity, request.activity),
             eq(users.onboardingStep, 'active'),
             isNull(users.optedOutAt),
             ne(users.id, request.requesterId),
           ),
         );
       const invited = new Set((await alreadyInvited).map((r) => r.userId));
+      const matches = new Set(eligible.filter((r) => r.interest !== null).map((r) => r.userId));
       const ids = eligible.map((r) => r.userId).filter((id) => !invited.has(id));
       if (ids.length === 0) return [];
 
@@ -287,6 +299,7 @@ function inviteStore(db: Db): InviteStore {
 
       return ids.map((userId): Candidate => ({
         userId,
+        matchesInterest: matches.has(userId),
         invitesLast24h: recentBy.get(userId) ?? 0,
         lastInvitedAt: lastBy.get(userId) ?? null,
       }));

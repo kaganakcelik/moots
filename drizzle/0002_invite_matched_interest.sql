@@ -1,0 +1,1 @@
+ALTER TABLE "invites" ADD COLUMN "matched_interest" boolean DEFAULT true NOT NULL;

@@ -79,10 +79,11 @@ A request leaves `open` exactly once. The update that closes it has `where statu
 
 One row per person asked, unique on request and user.
 
-| Column   | Notes                                                                                |
-| -------- | ------------------------------------------------------------------------------------ |
-| `wave`   | Which batch they were in                                                             |
-| `status` | `sent`, `accepted`, `declined` or `missed` (the request closed before they answered) |
+| Column             | Notes                                                                                                                                                                                                                              |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `wave`             | Which batch they were in                                                                                                                                                                                                           |
+| `matched_interest` | True if they had listed the activity. False if they were asked whether they would try it, which decides the invite wording and whether a yes adds the activity to their interests. Also measures how often non-matches fill games. |
+| `status`           | `sent`, `accepted`, `declined` or `missed` (the request closed before they answered)                                                                                                                                               |
 
 The index on `(user_id, sent_at)` serves the daily invite cap.
 

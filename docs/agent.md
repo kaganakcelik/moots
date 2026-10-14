@@ -71,6 +71,8 @@ The prompt explains reasons, not just rules ("a needless nudge makes people bloc
 
 The activity list in the prompt and in the tool schemas is generated from `src/domain/activities.ts`. Add an activity there and both update.
 
+Each open invite in the turn state carries `on_their_list`. When it is false, the person never listed that activity and was asked whether they would try it; the prompt tells the AI to explain that if asked. A yes adds the activity to their interests, which code does, not the AI. `create_request` returns `interestedPeople` alongside `eligiblePeople`, so the AI can say "nobody's listed pickleball yet, so i'm asking people who might be down to try it".
+
 iMessage tapbacks reach the agent as text, written by the Photon adapter: `(reacted 👍 to "Sam needs 2 for hoops…")`. The prompt says 👍 or ❤️ on an invite is a yes, 👎 is a no, and other reactions are not answers. An eval case covers the thumbs-up.
 
 ## The model

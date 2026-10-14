@@ -153,6 +153,9 @@ export const invites = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     wave: integer('wave').notNull(),
+    // False when they had not listed the activity and were asked to try it.
+    // Decides the invite wording, and whether a yes adds the activity to their interests.
+    matchedInterest: boolean('matched_interest').notNull().default(true),
     status: text('status').$type<InviteStatus>().notNull().default('sent'),
     sentAt: instant('sent_at').notNull(),
     respondedAt: instant('responded_at'),

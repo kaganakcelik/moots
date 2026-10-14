@@ -58,9 +58,11 @@ export async function buildState(deps: Deps, user: User): Promise<Record<string,
       availability: user.availability,
     },
     my_open_requests: myRequests,
-    open_invites: openInvites.map(({ request, requesterFirstName }) => ({
+    open_invites: openInvites.map(({ invite, request, requesterFirstName }) => ({
       ...summarizeRequest(deps, request),
       from: requesterFirstName,
+      // False: they never listed this activity and were asked whether they would try it.
+      on_their_list: invite.matchedInterest,
     })),
     pending_checkins: checkins,
   };

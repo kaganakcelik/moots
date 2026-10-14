@@ -54,20 +54,31 @@ Variations:
 - **Everyone has been asked.** The request settles 15 minutes after the last wave instead of waiting for the start time.
 - **Some but not all spots filled.** A group is created with whoever said yes. A smaller game beats none.
 - **Nobody said yes.** Kagan gets "no takers for hoops 7pm tonight, sorry. want me to try another time?"
-- **Nobody eligible at all.** The request closes on the spot and the AI tells Kagan directly, without sending any invites.
+- **Few people listed the sport.** They get wave 1 to themselves. From wave 2 on, everyone else is asked whether they would try it (see below).
+- **Nobody listed the sport.** Wave 1 goes straight to everyone else, and the AI tells Kagan "nobody's listed pickleball yet, so i'm asking people who might be down to try it."
+- **Nobody to ask at all** (no other active users, or all at their daily limit). The request closes on the spot and the AI tells Kagan directly, without sending any invites.
 - **Kagan cancels.** People who had said yes get "heads up, kagan called off hoops 7pm tonight."
 - **Late at night.** No invites go out between 11pm and 8am. A request for later in the day is filed and the requester is told invites start at 8am. A request that would start before 8am is not filed, and the requester is told why.
 
 ### Who gets invited
 
-Someone is invited to a request only if all of these hold:
+Someone can be invited to a request only if all of these hold:
 
-- They finished onboarding and listed that activity.
+- They finished onboarding.
 - They have not opted out.
 - They are not the requester and have not already been invited to this request.
 - They have received fewer than 2 invites in the past 24 hours.
 
-Among those, the people who have gone longest without an invite are asked first.
+Among those, the order is:
+
+1. **People who listed the activity**, longest-uninvited first. If any exist, they get wave 1 to themselves, so a spot goes to someone who wants it before anyone else is asked.
+2. **Everyone else**, in random order, once those run out. A wave can mix the last matches with the first of everyone else. If nobody listed the activity, wave 1 starts here.
+
+Everyone else gets a different invite that says why:
+
+> "Kagan needs 2 for pickleball at whitaker, 7pm tonight. it's not on your list, but would you be down to try it? (if yes i'll put you in a group chat, so they'll see your number)"
+
+A yes to that invite adds the activity to their interests, so next time they are a direct match. Code does this in `respondToInvite`, even if the spot has filled by then. A no changes nothing. The rule is in `selectWave` (`src/domain/matching.ts`); the decision is [0008](decisions/0008-fallback-to-everyone-when-matches-run-short.md).
 
 ### Limits on a requester
 

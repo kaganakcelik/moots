@@ -131,18 +131,28 @@ describe('describeWhen', () => {
 describe('selectWave', () => {
   const candidate = (userId: string, invitesLast24h = 0, last?: string): Candidate => ({
     userId,
+    matchesInterest: true,
     invitesLast24h,
     lastInvitedAt: last ? new Date(last) : null,
   });
+  const other = (userId: string, invitesLast24h = 0): Candidate => ({
+    ...candidate(userId, invitesLast24h),
+    matchesInterest: false,
+  });
+  const rules = { waveSize: 5, maxInvitesPerDay: 2, firstWave: false, seed: 'request-1' };
+  const ids = (picked: Candidate[]) => picked.map((c) => c.userId);
 
   it('takes at most the wave size', () => {
     const all = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((id) => candidate(id));
-    expect(selectWave(all, 5, 2)).toHaveLength(5);
+    expect(selectWave(all, rules)).toHaveLength(5);
   });
 
-  it('leaves out anyone at the daily invite cap', () => {
-    const picked = selectWave([candidate('a', 2), candidate('b', 1), candidate('c', 0)], 5, 2);
-    expect(picked.map((c) => c.userId)).toEqual(['b', 'c']);
+  it('leaves out anyone at the daily invite cap, matches or not', () => {
+    const picked = selectWave(
+      [candidate('a', 2), candidate('b', 1), other('x', 2), other('y', 0)],
+      rules,
+    );
+    expect(ids(picked)).toEqual(['b', 'y']);
   });
 
   it('asks people who have waited longest first', () => {
@@ -152,10 +162,35 @@ describe('selectWave', () => {
         candidate('never'),
         candidate('older', 0, '2026-10-10T10:00:00Z'),
       ],
-      2,
-      2,
+      { ...rules, waveSize: 2 },
     );
-    expect(picked.map((c) => c.userId)).toEqual(['never', 'older']);
+    expect(ids(picked)).toEqual(['never', 'older']);
+  });
+
+  it('gives matches the first wave to themselves, even when there are only a few', () => {
+    const picked = selectWave([other('x'), candidate('a'), other('y'), candidate('b')], {
+      ...rules,
+      firstWave: true,
+    });
+    expect(ids(picked)).toEqual(['a', 'b']);
+  });
+
+  it('fills later waves with everyone else once matches run short', () => {
+    const picked = selectWave([other('x'), candidate('a'), other('y'), other('z')], rules);
+    expect(ids(picked)[0]).toBe('a');
+    expect(ids(picked).slice(1).sort()).toEqual(['x', 'y', 'z']);
+  });
+
+  it('goes straight to everyone else when nobody listed the activity', () => {
+    const picked = selectWave([other('x'), other('y')], { ...rules, firstWave: true });
+    expect(ids(picked).sort()).toEqual(['x', 'y']);
+  });
+
+  it('orders everyone else the same way every time for one request, differently across requests', () => {
+    const others = Array.from({ length: 20 }, (_, i) => other(`u${i}`));
+    const once = ids(selectWave(others, rules));
+    expect(ids(selectWave([...others].reverse(), rules))).toEqual(once);
+    expect(ids(selectWave(others, { ...rules, seed: 'request-2' }))).not.toEqual(once);
   });
 });
 

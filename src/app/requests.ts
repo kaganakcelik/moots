@@ -61,6 +61,11 @@ export type CreateRequestResult =
       requestId: string;
       /** People who could be invited right now. 0 means the request closed immediately. */
       eligiblePeople: number;
+      /**
+       * How many of them listed the activity. When 0 but eligiblePeople is not,
+       * moots is asking people whether they would try it.
+       */
+      interestedPeople: number;
       status: 'open' | 'unfilled';
       /**
        * Set when the request was made during quiet hours: invites wait until
@@ -140,13 +145,16 @@ export async function createRequest(
     request.id,
     new Date(now.getTime() - DAY_MS),
   );
-  const eligible = candidates.filter((c) => c.invitesLast24h < settings.maxInvitesPerDay).length;
+  const askable = candidates.filter((c) => c.invitesLast24h < settings.maxInvitesPerDay);
+  const eligible = askable.length;
+  const interestedPeople = askable.filter((c) => c.matchesInterest).length;
   if (eligible === 0) {
     await store.requests.close(request.id, 'unfilled', now);
     return {
       ok: true,
       requestId: request.id,
       eligiblePeople: 0,
+      interestedPeople: 0,
       status: 'unfilled',
       invitesHeldUntil: null,
     };
@@ -158,6 +166,7 @@ export async function createRequest(
     ok: true,
     requestId: request.id,
     eligiblePeople: eligible,
+    interestedPeople,
     status: 'open',
     invitesHeldUntil,
   };
@@ -196,7 +205,12 @@ export async function sendWave(deps: Deps, requestId: string, wave: number): Pro
     requestId,
     new Date(now.getTime() - DAY_MS),
   );
-  const picked = selectWave(candidates, settings.waveSize, settings.maxInvitesPerDay);
+  const picked = selectWave(candidates, {
+    waveSize: settings.waveSize,
+    maxInvitesPerDay: settings.maxInvitesPerDay,
+    firstWave: wave === 1,
+    seed: requestId,
+  });
 
   if (picked.length === 0) {
     // Everyone has been asked. Give the last wave a little time to answer,
@@ -210,23 +224,24 @@ export async function sendWave(deps: Deps, requestId: string, wave: number): Pro
   }
 
   const requester = await store.users.findById(request.requesterId);
-  const text = copy.invite({
+  const details = {
     requesterFirstName: requester?.firstName ?? 'someone',
     activity: request.activity,
     spots: request.spots,
     when: whenText(deps, request),
     location: request.location,
-  });
+  };
 
   await store.invites.createMany(
     requestId,
-    picked.map((c) => c.userId),
+    picked.map((c) => ({ userId: c.userId, matchedInterest: c.matchesInterest })),
     wave,
     now,
   );
   for (const candidate of picked) {
     const invitee = await store.users.findById(candidate.userId);
     if (!invitee) continue;
+    const text = candidate.matchesInterest ? copy.invite(details) : copy.inviteToTry(details);
     // Invites are always level 0. If someone does not answer, the next wave
     // goes out; nudging people about a game they did not ask for gets the
     // number blocked.
@@ -267,6 +282,10 @@ export async function respondToInvite(
     return { ok: true, outcome: 'declined' };
   }
 
+  // They were asked whether they would try this and said yes, so it is one of
+  // their interests now, whether or not a spot is still free.
+  if (!invite.matchedInterest) await addInterest(deps, user, requestId);
+
   const result = await store.invites.accept(requestId, user.id, now);
   if (result.outcome !== 'accepted') return { ok: false, reason: result.outcome };
 
@@ -297,6 +316,18 @@ export async function respondToInvite(
     );
   }
   return { ok: true, outcome: 'accepted', groupChat: 'when_spots_fill_or_time_is_up' };
+}
+
+/** Adds a request's activity to a user's interests, keeping the rest. */
+async function addInterest(deps: Deps, user: User, requestId: string): Promise<void> {
+  const request = await deps.store.requests.findById(requestId);
+  if (!request) return;
+  const interests = await deps.store.users.getInterests(user.id);
+  if (interests.activities.includes(request.activity)) return;
+  await deps.store.users.setInterests(user.id, {
+    ...interests,
+    activities: [...interests.activities, request.activity],
+  });
 }
 
 /**

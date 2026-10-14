@@ -99,6 +99,8 @@ export interface Invite {
   requestId: string;
   userId: string;
   wave: number;
+  /** False when they did not list the activity and were asked whether they would try it. */
+  matchedInterest: boolean;
   status: InviteStatus;
   sentAt: Date;
   respondedAt: Date | null;
@@ -107,6 +109,8 @@ export interface Invite {
 /** A user who could be invited to a request, with what matching needs to rank them. */
 export interface Candidate {
   userId: string;
+  /** Listed the request's activity. Everyone else is asked only once matches run short. */
+  matchesInterest: boolean;
   invitesLast24h: number;
   lastInvitedAt: Date | null;
 }

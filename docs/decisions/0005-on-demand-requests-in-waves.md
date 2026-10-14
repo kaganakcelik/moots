@@ -1,6 +1,6 @@
 # 0005: On-demand requests, invited in waves
 
-**Date:** 2026-10-12
+**Date:** 2026-10-12. Who is invited was widened by [0008](0008-fallback-to-everyone-when-matches-run-short.md): when matches run short, everyone else is asked whether they would try it.
 
 ## Decision
 

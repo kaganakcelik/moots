@@ -6,17 +6,19 @@ What is risky, unconfirmed or deliberately limited in the current build. Delete 
 
 | Area               | State                                                                                                                                                                     | To close it                                                                                           |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| **Claude agent**   | Verified on 2026-10-14: the sample set (`npm run eval`) passes 21 of 21 on `claude-haiku-5-5`. Stress-tested in the simulator on 2026-10-13; see the open problems below. | Use `npm run sim` for a full onboarding and request, and add an eval case for anything it gets wrong. |
+| **Claude agent**   | Verified on 2026-10-14: the sample set (`npm run eval`) passes 22 of 22 on `claude-haiku-5-5`. Stress-tested in the simulator on 2026-10-13; see the open problems below. | Use `npm run sim` for a full onboarding and request, and add an eval case for anything it gets wrong. |
 | **Photon**         | Written from Photon's docs and SDK types (2026-10-14). Not yet run against the account. Group chats can't be tested on the free plan.                                     | Work through "To confirm" in [photon.md](photon.md#to-confirm).                                       |
 | **Resend**         | Written from the public API.                                                                                                                                              | Send one real verification email.                                                                     |
 | **Supabase**       | The same SQL runs in tests on PGlite, but not yet against Supabase.                                                                                                       | Run `npm run db:migrate` against a project and start the server.                                      |
-| **Prompt quality** | One round of tuning against the real model. 21 cases is a small sample.                                                                                                   | Add cases from real conversations as they come in.                                                    |
+| **Prompt quality** | One round of tuning against the real model. 22 cases is a small sample.                                                                                                   | Add cases from real conversations as they come in.                                                    |
 
 ## Product risks
 
 ### Density
 
 With 40 to 50 users, a "tonight" request for basketball may reach a dozen people, and most will not answer in time. The code handles the result (partial groups, an honest "no takers" text, closing on the spot when nobody is eligible), but a string of unfilled requests will lose users. Options: seed requests yourself from a team account, concentrate launch on one activity, or run fixed weekly sessions alongside on-demand requests.
+
+When few people listed a sport, requests now fall back to asking everyone else whether they would try it ([decision 0008](decisions/0008-fallback-to-everyone-when-matches-run-short.md)). That helps fill games but sends more texts about things people did not list. Watch for opt-outs right after a "would you be down to try it?" invite.
 
 ### A UT address does not prove someone is a student
 
