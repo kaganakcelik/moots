@@ -45,6 +45,7 @@ export const ACTIVITIES = {
   food: { label: 'getting food', casual: 'food' },
   coffee: { label: 'coffee', casual: 'coffee' },
   board_games: { label: 'board games', casual: 'board games' },
+  chess: { label: 'chess', casual: 'chess' },
   video_games: { label: 'video games', casual: 'gaming' },
   poker: { label: 'poker', casual: 'poker' },
   live_music: { label: 'live music', casual: 'live music' },

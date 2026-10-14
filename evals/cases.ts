@@ -172,11 +172,12 @@ export const CASES: EvalCase[] = [
   {
     name: 'maps casual wording onto activities and keeps off-list ones',
     setup: withStep('awaiting_interests'),
-    text: 'i like to run and hoop, also chess',
+    text: 'i like to run and hoop, also chess and knitting',
     check: mustCall(
       'set_interests',
       (i) =>
-        includesAll(i.activities, ['running', 'basketball']) ?? includesAll(i.other, ['chess']),
+        includesAll(i.activities, ['running', 'basketball', 'chess']) ??
+        includesAll(i.other, ['knitting']),
     ),
   },
   {

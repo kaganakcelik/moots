@@ -61,13 +61,13 @@ describe('onboarding', () => {
     expect(
       await setInterests(app.deps, user, {
         activities: ['basketball', 'running'],
-        other: ['Chess'],
+        other: ['Knitting'],
       }),
     ).toEqual({ ok: true, onboardingJustCompleted: true });
     expect((await reload()).onboardingStep).toBe('active');
     expect(await app.deps.store.users.getInterests(user.id)).toEqual({
       activities: expect.arrayContaining(['basketball', 'running']) as unknown,
-      other: ['chess'],
+      other: ['knitting'],
     });
   });
 
