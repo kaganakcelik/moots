@@ -50,7 +50,7 @@ One row per link sent. Only a SHA-256 hash of the token is stored, so a leaked d
 
 ### `inbound_events`
 
-Inbound events as received from Photon's message stream (the space and the parsed text), keyed by Photon's message id. The primary key is what makes a replayed delivery a no-op. Also useful for debugging what Photon actually sent.
+Inbound one-to-one texts as received from Photon's message stream (the space and the parsed text), keyed by Photon's message id. Messages in group chats are never saved here or anywhere else. The primary key is what makes a replayed delivery a no-op. Also useful for debugging what Photon actually sent.
 
 ### `messages`
 

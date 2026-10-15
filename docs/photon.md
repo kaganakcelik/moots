@@ -41,7 +41,7 @@ The stream carries everything that happens on our lines. `parsePhotonInbound` ke
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `text`                                       | Handled. Blank text is ignored.                                                                                                                        |
 | `reaction` (a tapback)                       | Handled as a line like `(reacted 👍 to "Sam needs 2 for hoops…")`. The prompt treats 👍 or ❤️ on an invite as yes and 👎 as no. There is an eval case. |
-| A message in a group chat                    | Marked `isGroup`, and the app ignores it (moots is silent in groups).                                                                                  |
+| A message in a group chat                    | Dropped on arrival in `receiveInbound`: not saved anywhere, never seen by the AI, never answered.                                                      |
 | `read` receipts                              | Ignored. They arrive in bursts (one per reader per message), and Photon warns that answering them is a classic bug.                                    |
 | `typing`, `addMember`, `rename`, `avatar`, … | Ignored                                                                                                                                                |
 | `attachment` (photos, voice memos)           | Ignored, as before                                                                                                                                     |

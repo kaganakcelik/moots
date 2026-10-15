@@ -32,6 +32,18 @@ describe('inbox', () => {
     expect((await app.deps.store.users.findByPhone(PHONE))?.linePhone).toBe(LINE);
   });
 
+  it('stores nothing from a group chat and does not reply', async () => {
+    const groupMessage = { ...inbound('evt-group', 'see yall at 7'), isGroup: true };
+    expect(await receiveInbound(app.deps, groupMessage, {})).toBe(false);
+    await app.worker.runUntilIdle();
+
+    // Not in the inbox: saving the same id now succeeds as if it were new.
+    expect(await app.deps.store.inbox.insertIfNew('evt-group', {}, app.clock.now())).toBe(true);
+    // No job was queued, no user record or message was created, and nothing was sent.
+    expect(await app.deps.store.users.findByPhone(PHONE)).toBeNull();
+    expect(app.messaging.texts).toHaveLength(0);
+  });
+
   it('drops a second delivery of the same event', async () => {
     await receiveInbound(app.deps, inbound('evt-1', 'hello'), {});
     expect(await receiveInbound(app.deps, inbound('evt-1', 'hello'), {})).toBe(false);

@@ -117,6 +117,6 @@ Two hours after the start time, everyone who was in the group gets a one-to-one 
 
 ## 5. Group chats
 
-moots is a member of every group it creates. It speaks there only to post the intro, one line each time someone joins, and a called-off notice. Messages in group chats are ignored by the server.
+moots is a member of every group it creates. It speaks there only to post the intro, one line each time someone joins, and a called-off notice. Messages people send in group chats are dropped the moment they arrive: moots never stores, reads or answers them (`receiveInbound` in `src/app/inbox.ts`).
 
 On Photon's free plan there are no real group chats: each of those messages is texted to every member one-to-one, marked "test mode" (see [photon.md](photon.md#testing-on-the-free-plan)).

@@ -83,7 +83,8 @@ async function runAgentAndReply(
 
 /** Handles one text from a user. Run by the `inbound` job. */
 export async function handleInbound(deps: Deps, event: InboundPayload): Promise<void> {
-  // moots stays quiet in group chats after its intro, so there is nothing to do.
+  // Group messages are dropped in receiveInbound before they are saved; this
+  // guard keeps moots silent in groups even if one ever got this far.
   if (event.isGroup) return;
 
   const now = deps.clock.now();
