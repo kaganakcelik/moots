@@ -9,7 +9,7 @@
  * Keeping all copy in one file means the product's voice can be edited
  * without touching logic. Voice: lowercase, short, like a friend texting.
  */
-import { casualName, shortListText, type ActivityId } from '../domain/activities.js';
+import { shortListText } from '../domain/activities.js';
 
 /** Sent when the verification link is confirmed; moves the user to the interests step. */
 export function interestsQuestion(firstName: string | null): string {
@@ -23,10 +23,18 @@ export const USAGE_EXAMPLE =
 
 export interface InviteDetails {
   requesterFirstName: string;
-  activity: ActivityId;
+  /** How the activity reads in a text, from `activityPhrase`: "hoops", "watching the texas vs ou game". */
+  what: string;
   spots: number;
   when: string;
   location: string;
+  /** The requester's note, already cleaned by `cleanRequestNote`. */
+  note: string | null;
+}
+
+/** The requester's note, quoted as theirs so nobody mistakes it for moots talking. */
+function quotedNote(firstName: string, note: string | null): string {
+  return note ? ` ${firstName.toLowerCase()} says: "${note}".` : '';
 }
 
 const SHARES_NUMBER = "(if yes i'll put you in a group chat, so they'll see your number)";
@@ -34,7 +42,7 @@ const SHARES_NUMBER = "(if yes i'll put you in a group chat, so they'll see your
 /** The one-to-one text asking someone who listed the activity to join a request. */
 export function invite(d: InviteDetails): string {
   const need = d.spots === 1 ? '1 more' : `${d.spots}`;
-  return `${d.requesterFirstName} needs ${need} for ${casualName(d.activity)} at ${d.location}, ${d.when}. you in? ${SHARES_NUMBER}`;
+  return `${d.requesterFirstName} needs ${need} for ${d.what} at ${d.location}, ${d.when}.${quotedNote(d.requesterFirstName, d.note)} you in? ${SHARES_NUMBER}`;
 }
 
 /**
@@ -44,35 +52,62 @@ export function invite(d: InviteDetails): string {
  */
 export function inviteToTry(d: InviteDetails): string {
   const need = d.spots === 1 ? '1 more' : `${d.spots}`;
-  return `${d.requesterFirstName} needs ${need} for ${casualName(d.activity)} at ${d.location}, ${d.when}. it's not on your list, but would you be down to try it? ${SHARES_NUMBER}`;
+  return `${d.requesterFirstName} needs ${need} for ${d.what} at ${d.location}, ${d.when}.${quotedNote(d.requesterFirstName, d.note)} it's not on your list, but would you be down to try it? ${SHARES_NUMBER}`;
 }
 
 /**
  * The opening message of a group chat. Must stay plain text: Apple holds back
  * links in a new conversation's first message, and it looks automated.
  */
-export function groupIntro(names: string[], activity: ActivityId, when: string, location: string) {
-  return `moots here. ${joinNames(names)}: ${casualName(activity)} at ${location}, ${when}. have fun, i'll stay out of the way.`;
+export function groupIntro(
+  names: string[],
+  what: string,
+  when: string,
+  location: string,
+  requester: { firstName: string; note: string | null },
+) {
+  return `moots here. ${joinNames(names)}: ${what} at ${location}, ${when}.${quotedNote(requester.firstName, requester.note)} have fun, i'll stay out of the way.`;
 }
 
-/** Tells the requester someone took a spot while others are still open. */
-export function progress(joinerFirstName: string, spotsLeft: number, activity: ActivityId) {
-  return `${joinerFirstName.toLowerCase()}'s in for ${casualName(activity)}. ${spotsLeft} more to go.`;
+/**
+ * Posted in the group chat when someone is added. Someone added to an iMessage
+ * group cannot see earlier messages, so the line repeats the plan for them.
+ */
+export function joined(
+  joinerFirstName: string,
+  what: string,
+  location: string,
+  when: string,
+  spotsLeft: number,
+): string {
+  const plan = `${joinerFirstName.toLowerCase()} is in: ${what} at ${location}, ${when}.`;
+  if (spotsLeft <= 0) return `${plan} that's everyone, have fun.`;
+  const left = spotsLeft === 1 ? '1 spot left' : `${spotsLeft} spots left`;
+  return `${plan} ${left}, still asking around.`;
+}
+
+/**
+ * Tells the requester, once, that everyone moots can ask right now has been
+ * asked. The request stays open until it starts, and moots keeps looking.
+ */
+export function allAsked(what: string, joinedCount: number, until: string): string {
+  const sofar = joinedCount === 0 ? 'nobody is in yet' : `${joinedCount} in so far`;
+  return `asked everyone who's around for ${what}, ${sofar}. i'll keep looking till ${until}.`;
 }
 
 /** Tells the requester nobody said yes. */
-export function unfilled(activity: ActivityId, when: string): string {
-  return `no takers for ${casualName(activity)} ${when}, sorry. want me to try another time?`;
+export function unfilled(what: string, when: string): string {
+  return `no takers for ${what} ${when}, sorry. want me to try another time?`;
 }
 
 /** Tells people who said yes that the requester called it off. */
-export function cancelled(requesterFirstName: string, activity: ActivityId, when: string): string {
-  return `heads up, ${requesterFirstName.toLowerCase()} called off ${casualName(activity)} ${when}.`;
+export function cancelled(requesterFirstName: string, what: string, when: string): string {
+  return `heads up, ${requesterFirstName.toLowerCase()} called off ${what} ${when}.`;
 }
 
 /** Asked after the meetup time. The answers are the show-up rate. */
-export function checkin(activity: ActivityId, location: string): string {
-  return `did ${casualName(activity)} at ${location} end up happening? did you make it?`;
+export function checkin(what: string, location: string): string {
+  return `did ${what} at ${location} end up happening? did you make it?`;
 }
 
 export const OPTED_OUT = "done, you won't hear from me again. text me anytime to come back.";

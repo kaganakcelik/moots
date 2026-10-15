@@ -5,6 +5,7 @@ import { silentLogger } from '../../src/adapters/fakes/index.js';
 import {
   PhotonMessaging,
   type PhotonTransport,
+  SIMULATED_GROUP_MESSAGE_PREFIX,
   SIMULATED_GROUP_PREFIX,
 } from '../../src/adapters/photon/client.js';
 import { parsePhotonInbound } from '../../src/adapters/photon/inbound.js';
@@ -169,7 +170,7 @@ describe('PhotonMessaging', () => {
   /** Records what the adapter asked the SDK to do. */
   const fakeTransport = () => {
     const calls: {
-      op: 'direct' | 'group';
+      op: 'direct' | 'group' | 'add' | 'post';
       to: string | string[];
       body: string;
       line: string | null;
@@ -182,6 +183,14 @@ describe('PhotonMessaging', () => {
       createGroup: (to, body, line) => {
         calls.push({ op: 'group', to, body, line });
         return Promise.resolve('any;+;group-1');
+      },
+      addMember: (chatId, phone, line) => {
+        calls.push({ op: 'add', to: phone, body: chatId, line });
+        return Promise.resolve();
+      },
+      sendToGroup: (chatId, body, line) => {
+        calls.push({ op: 'post', to: chatId, body, line });
+        return Promise.resolve();
       },
     };
     return { calls, transport };
@@ -235,6 +244,32 @@ describe('PhotonMessaging', () => {
     ]);
     expect(calls[0]!.body).toBe(`${SIMULATED_GROUP_PREFIX}\n\nmoots here`);
     expect(simulated).toEqual([['+1', '+2']]);
+  });
+
+  it('adds to and posts in a real group chat from its line', async () => {
+    const { calls, transport } = fakeTransport();
+    const photon = new PhotonMessaging({ transport, lineType: 'dedicated' });
+
+    await photon.addToGroupChat('any;+;g', '+3', '+15125559999');
+    await photon.sendToGroupChat('any;+;g', 'alex is in', 'joined:1', ['+1', '+3'], '+15125559999');
+    await photon.sendToGroupChat('any;+;g', 'alex is in', 'joined:1', ['+1', '+3'], '+15125559999');
+    expect(calls).toEqual([
+      { op: 'add', to: '+3', body: 'any;+;g', line: '+15125559999' },
+      { op: 'post', to: 'any;+;g', body: 'alex is in', line: '+15125559999' },
+    ]);
+  });
+
+  it('simulates group changes on a shared line by texting every member', async () => {
+    const { calls, transport } = fakeTransport();
+    const photon = new PhotonMessaging({ transport, lineType: 'shared' });
+
+    await photon.addToGroupChat('simulated:group:1', '+3');
+    await photon.sendToGroupChat('simulated:group:1', 'alex is in', 'joined:1', ['+1', '+3']);
+    expect(calls.map((c) => [c.op, c.to])).toEqual([
+      ['direct', '+1'],
+      ['direct', '+3'],
+    ]);
+    expect(calls[0]!.body).toBe(`${SIMULATED_GROUP_MESSAGE_PREFIX}\n\nalex is in`);
   });
 });
 

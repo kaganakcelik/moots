@@ -38,6 +38,19 @@ export interface Messaging {
     idempotencyKey: string,
     line?: string | null,
   ): Promise<string>;
+  /** Adds one person to an existing group chat. */
+  addToGroupChat(chatId: string, phone: string, line?: string | null): Promise<void>;
+  /**
+   * Posts a message in an existing group chat. `members` is everyone in it,
+   * for providers that cannot address the group itself and must text each.
+   */
+  sendToGroupChat(
+    chatId: string,
+    body: string,
+    idempotencyKey: string,
+    members: string[],
+    line?: string | null,
+  ): Promise<void>;
 }
 
 /** Sends the verification email. Implemented by Resend in production. */

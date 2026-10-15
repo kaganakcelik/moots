@@ -102,6 +102,7 @@ export interface NewRequest {
   spots: number;
   startsAt: Date;
   location: string;
+  event: string | null;
   note: string | null;
   expiresAt: Date;
   createdAt: Date;
@@ -144,6 +145,11 @@ export interface InviteStore {
   listForRequest(requestId: string): Promise<Invite[]>;
   /** Invites this user has not answered, on requests that are still open. */
   listOpenForUser(userId: string): Promise<InviteWithRequest[]>;
+  /**
+   * Invites sent to this user since `since` that closed before they answered:
+   * the other person's request filled, started or was called off. Newest first.
+   */
+  listRecentlyClosedForUser(userId: string, since: Date): Promise<InviteWithRequest[]>;
   find(requestId: string, userId: string): Promise<Invite | null>;
   /**
    * People who could still be invited to this request: onboarded, not opted
@@ -160,6 +166,8 @@ export interface InviteStore {
   setStatus(requestId: string, userId: string, status: InviteStatus, at: Date): Promise<void>;
   /** Marks every unanswered invite on a request as missed. */
   markUnansweredMissed(requestId: string): Promise<void>;
+  /** Records that this person is now in the request's group chat. */
+  markAddedToGroup(requestId: string, userId: string, at: Date): Promise<void>;
 }
 
 export interface Checkin {

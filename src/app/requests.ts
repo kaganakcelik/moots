@@ -1,16 +1,19 @@
 /**
  * The core loop: a request for people, waves of invites, and the group chat.
  *
- *   createRequest -> wave 1 -> (10 min) -> wave 2 -> ... -> settle -> check-in
+ *   createRequest -> wave 1 -> (10 min) -> wave 2 -> ... until full or start
+ *   first yes -> group chat created; each later yes -> added to it
+ *   full or start time -> closed -> check-in
  *
- * A request is `open` while moots is looking. It is settled exactly once,
- * either the moment the last spot is taken or when its time runs out, and
- * settling is what creates the group chat. The AI can start and cancel a
- * request and record an invite answer; who is invited, how many at a time and
- * who gets a spot are all decided here.
+ * A request is `open` while moots is looking, which is until every spot is
+ * taken or the event starts. The group chat starts at the first yes and grows
+ * as people join, while waves keep inviting more. Closing happens exactly
+ * once. The AI can start and cancel a request and record an invite answer;
+ * who is invited, how many at a time and who gets a spot are decided here.
  */
-import { casualName, type ActivityId } from '../domain/activities.js';
+import { activityPhrase, takesEvent, type ActivityId } from '../domain/activities.js';
 import { requestExpiry, selectWave } from '../domain/matching.js';
+import { cleanRequestText } from '../domain/requestText.js';
 import { deferPastQuietHours, describeWhen, isQuietTime, type QuietHours } from '../domain/time.js';
 import type { MeetupRequest, User } from '../domain/types.js';
 import * as copy from './copy.js';
@@ -52,6 +55,8 @@ export interface NewRequestInput {
   spots: number;
   startsAt: Date;
   location: string;
+  /** A specific game or event. Kept only for activities that take one. */
+  event?: string | null;
   note?: string | null;
 }
 
@@ -136,7 +141,10 @@ export async function createRequest(
     spots: input.spots,
     startsAt: input.startsAt,
     location: input.location.trim().slice(0, 80),
-    note: input.note?.trim().slice(0, 200) || null,
+    event: takesEvent(input.activity)
+      ? cleanRequestText(input.event, settings.requestEventMaxChars)
+      : null,
+    note: cleanRequestText(input.note, settings.requestNoteMaxChars),
     expiresAt,
     createdAt: now,
   });
@@ -213,23 +221,37 @@ export async function sendWave(deps: Deps, requestId: string, wave: number): Pro
   });
 
   if (picked.length === 0) {
-    // Everyone has been asked. Give the last wave a little time to answer,
-    // then settle early instead of making the requester wait for the expiry.
-    const settleAt = Math.min(
-      now.getTime() + settings.requestSettleAfterLastWaveMs,
-      request.expiresAt.getTime(),
-    );
-    await enqueueForRequest(deps, JOB_KINDS.settle, { requestId }, new Date(settleAt));
+    // Everyone who can be asked right now has been. The request stays open
+    // until it starts: say so once, then look again later, since new people
+    // sign up and daily invite limits reset.
+    const requester = await store.users.findById(request.requesterId);
+    if (requester) {
+      await sendText(
+        deps,
+        requester,
+        copy.allAsked(
+          activityPhrase(request.activity, request.event),
+          taken,
+          whenText(deps, request),
+        ),
+        { kind: 'template', level: 0, requestId, idempotencyKey: `exhausted:${requestId}` },
+      );
+    }
+    const retryAt = new Date(now.getTime() + settings.waveRetryWhenExhaustedMs);
+    if (retryAt.getTime() < request.expiresAt.getTime()) {
+      await enqueueForRequest(deps, JOB_KINDS.wave, { requestId, wave }, retryAt);
+    }
     return;
   }
 
   const requester = await store.users.findById(request.requesterId);
   const details = {
     requesterFirstName: requester?.firstName ?? 'someone',
-    activity: request.activity,
+    what: activityPhrase(request.activity, request.event),
     spots: request.spots,
     when: whenText(deps, request),
     location: request.location,
+    note: request.note,
   };
 
   await store.invites.createMany(
@@ -260,7 +282,8 @@ export async function sendWave(deps: Deps, requestId: string, wave: number): Pro
 }
 
 export type InviteResponseResult =
-  | { ok: true; outcome: 'accepted'; groupChat: 'being_created' | 'when_spots_fill_or_time_is_up' }
+  /** creating: they are the first yes and the chat is being made. adding: they join an existing chat. */
+  | { ok: true; outcome: 'accepted'; groupChat: 'creating' | 'adding' }
   | { ok: true; outcome: 'declined' }
   | { ok: false; reason: 'no_invite' | 'full' | 'closed' };
 
@@ -289,33 +312,43 @@ export async function respondToInvite(
   const result = await store.invites.accept(requestId, user.id, now);
   if (result.outcome !== 'accepted') return { ok: false, reason: result.outcome };
 
-  if (result.filled) {
-    // Settled by a separate job so that a messaging failure while creating the
-    // group chat is retried on its own, without re-running this conversation.
-    await enqueueForRequest(deps, JOB_KINDS.settle, { requestId }, now);
-    return { ok: true, outcome: 'accepted', groupChat: 'being_created' };
-  }
-
-  // Let the requester know it is working while spots remain.
   const request = await store.requests.findById(requestId);
-  const requester = request && (await store.users.findById(request.requesterId));
-  if (request && requester && invite.status !== 'accepted') {
-    const accepted = (await store.invites.listForRequest(requestId)).filter(
-      (i) => i.status === 'accepted',
-    ).length;
-    await sendText(
+  // The last spot is taken: stop looking now rather than at the start time.
+  if (result.filled && request) await closeRequest(deps, request, 'filled');
+
+  // The chat is created or grown by a separate job, so a messaging failure is
+  // retried on its own without re-running this conversation.
+  await enqueueForRequest(deps, JOB_KINDS.group, { requestId }, now);
+  return {
+    ok: true,
+    outcome: 'accepted',
+    groupChat: request?.groupChatId ? 'adding' : 'creating',
+  };
+}
+
+/**
+ * Closes an open request once: stops further answers and schedules the
+ * check-in when a group exists or is on its way. Returns false if it was
+ * already closed.
+ */
+async function closeRequest(
+  deps: Deps,
+  request: MeetupRequest,
+  status: 'filled' | 'partial' | 'unfilled',
+): Promise<boolean> {
+  const { store, settings } = deps;
+  const closed = await store.requests.close(request.id, status, deps.clock.now());
+  if (!closed) return false;
+  await store.invites.markUnansweredMissed(request.id);
+  if (status !== 'unfilled') {
+    await enqueueForRequest(
       deps,
-      requester,
-      copy.progress(user.firstName ?? 'someone', request.spots - accepted, request.activity),
-      {
-        kind: 'template',
-        level: 0,
-        requestId,
-        idempotencyKey: `progress:${requestId}:${user.id}`,
-      },
+      JOB_KINDS.checkin,
+      { requestId: request.id },
+      new Date(request.startsAt.getTime() + settings.checkinAfterStartMs),
     );
   }
-  return { ok: true, outcome: 'accepted', groupChat: 'when_spots_fill_or_time_is_up' };
+  return true;
 }
 
 /** Adds a request's activity to a user's interests, keeping the rest. */
@@ -331,68 +364,113 @@ async function addInterest(deps: Deps, user: User, requestId: string): Promise<v
 }
 
 /**
- * Stops looking and finishes a request. Run by the `settle` job.
- *
- * Safe to run more than once and safe to retry: closing happens once (the
- * database refuses a second close), and creating the group chat is skipped if
- * it already exists. With at least one yes, a group is made even if not every
- * spot filled, since a smaller game beats none.
+ * Closes a request that reached its start time without filling. Run by the
+ * `settle` job. With at least one yes it closes as partial, and the group
+ * chat that already exists is the meetup; with none, the requester is told.
  */
 export async function settleRequest(deps: Deps, requestId: string): Promise<void> {
-  const { store, settings } = deps;
-  const now = deps.clock.now();
-  let request = await store.requests.findById(requestId);
-  if (!request) return;
+  const { store } = deps;
+  const request = await store.requests.findById(requestId);
+  if (!request || request.status !== 'open') return;
 
   const accepted = (await store.invites.listForRequest(requestId)).filter(
     (i) => i.status === 'accepted',
   );
+  const status =
+    accepted.length >= request.spots ? 'filled' : accepted.length > 0 ? 'partial' : 'unfilled';
+  if (!(await closeRequest(deps, request, status)) || status !== 'unfilled') return;
+
+  const requester = await store.users.findById(request.requesterId);
+  if (!requester) return;
+  await sendText(
+    deps,
+    requester,
+    copy.unfilled(activityPhrase(request.activity, request.event), whenText(deps, request)),
+    { kind: 'template', level: 0, requestId, idempotencyKey: `unfilled:${requestId}` },
+  );
+}
+
+/**
+ * Brings a request's group chat up to date with everyone who has said yes.
+ * Run by the `group` job after each yes.
+ *
+ * The first run creates the chat with the requester and everyone in so far.
+ * Later runs add each new person and post one line about them. Safe to run
+ * again: each person is marked once they are in, so nobody is added twice.
+ */
+export async function syncGroup(deps: Deps, requestId: string): Promise<void> {
+  const { store } = deps;
+  const request = await store.requests.findById(requestId);
+  // A called-off request takes nobody new.
+  if (!request || request.status === 'cancelled') return;
   const requester = await store.users.findById(request.requesterId);
   if (!requester) return;
 
-  if (request.status === 'open') {
-    const status =
-      accepted.length >= request.spots ? 'filled' : accepted.length > 0 ? 'partial' : 'unfilled';
-    const closedNow = await store.requests.close(requestId, status, now);
-    await store.invites.markUnansweredMissed(requestId);
-    if (closedNow && status === 'unfilled') {
-      await sendText(deps, requester, copy.unfilled(request.activity, whenText(deps, request)), {
-        kind: 'template',
-        level: 0,
-        requestId,
-        idempotencyKey: `unfilled:${requestId}`,
-      });
-    }
-    request = (await store.requests.findById(requestId)) ?? request;
+  const accepted = (await store.invites.listForRequest(requestId))
+    .filter((i) => i.status === 'accepted')
+    .sort((a, b) => (a.respondedAt?.getTime() ?? 0) - (b.respondedAt?.getTime() ?? 0));
+  if (accepted.length === 0) return;
+
+  const what = activityPhrase(request.activity, request.event);
+  const when = whenText(deps, request);
+  const line = request.groupLinePhone ?? requester.linePhone;
+  const userOf = async (id: string) => store.users.findById(id);
+
+  if (!request.groupChatId) {
+    const joiners = (await Promise.all(accepted.map((i) => userOf(i.userId)))).filter(
+      (u): u is User => u !== null,
+    );
+    const members = [requester, ...joiners];
+    const chatId = await deps.messaging.createGroupChat(
+      members.map((m) => m.phone),
+      copy.groupIntro(
+        members.map((m) => m.firstName ?? 'someone'),
+        what,
+        when,
+        request.location,
+        { firstName: requester.firstName ?? 'someone', note: request.note },
+      ),
+      `group:${requestId}`,
+      // The requester's line: they started this, so the chat comes from the number they know.
+      requester.linePhone,
+    );
+    await store.requests.setGroupChat(requestId, chatId, requester.linePhone);
+    for (const joiner of joiners)
+      await store.invites.markAddedToGroup(requestId, joiner.id, deps.clock.now());
+    return;
   }
 
-  const needsGroup = request.status === 'filled' || request.status === 'partial';
-  if (!needsGroup || request.groupChatId) return;
+  const inChat = new Set([
+    requester.phone,
+    ...(
+      await Promise.all(
+        accepted.filter((i) => i.addedToGroupAt).map(async (i) => (await userOf(i.userId))?.phone),
+      )
+    ).filter((p): p is string => p !== undefined),
+  ]);
+  let added = accepted.filter((i) => i.addedToGroupAt).length;
 
-  const joiners = (
-    await Promise.all(accepted.map((invite) => store.users.findById(invite.userId)))
-  ).filter((u): u is User => u !== null);
-  const members = [requester, ...joiners];
-
-  const chatId = await deps.messaging.createGroupChat(
-    members.map((m) => m.phone),
-    copy.groupIntro(
-      members.map((m) => m.firstName ?? 'someone'),
-      request.activity,
-      whenText(deps, request),
-      request.location,
-    ),
-    `group:${requestId}`,
-    // Created on the requester's line: they started this, so the chat comes from the number they know.
-    requester.linePhone,
-  );
-  await store.requests.setGroupChat(requestId, chatId, requester.linePhone);
-  await enqueueForRequest(
-    deps,
-    JOB_KINDS.checkin,
-    { requestId },
-    new Date(request.startsAt.getTime() + settings.checkinAfterStartMs),
-  );
+  for (const invite of accepted.filter((i) => !i.addedToGroupAt)) {
+    const joiner = await userOf(invite.userId);
+    if (!joiner) continue;
+    await deps.messaging.addToGroupChat(request.groupChatId, joiner.phone, line);
+    await store.invites.markAddedToGroup(requestId, joiner.id, deps.clock.now());
+    inChat.add(joiner.phone);
+    added += 1;
+    await deps.messaging.sendToGroupChat(
+      request.groupChatId,
+      copy.joined(
+        joiner.firstName ?? 'someone',
+        what,
+        request.location,
+        when,
+        request.spots - added,
+      ),
+      `joined:${requestId}:${joiner.id}`,
+      [...inChat],
+      line,
+    );
+  }
 }
 
 export type CancelRequestResult =
@@ -414,20 +492,40 @@ export async function cancelRequest(
 
   const invites = await store.invites.listForRequest(requestId);
   await store.invites.markUnansweredMissed(requestId);
+  const text = copy.cancelled(
+    user.firstName ?? 'someone',
+    activityPhrase(request.activity, request.event),
+    whenText(deps, request),
+  );
+
+  // Once there is a group chat, one message there tells everyone at once.
+  if (request.groupChatId) {
+    const inChat = (
+      await Promise.all(
+        invites
+          .filter((i) => i.status === 'accepted' && i.addedToGroupAt)
+          .map(async (i) => (await store.users.findById(i.userId))?.phone),
+      )
+    ).filter((p): p is string => p !== undefined);
+    await deps.messaging.sendToGroupChat(
+      request.groupChatId,
+      text,
+      `cancelled:${requestId}`,
+      [user.phone, ...inChat],
+      request.groupLinePhone ?? user.linePhone,
+    );
+    return { ok: true };
+  }
+
   for (const invite of invites.filter((i) => i.status === 'accepted')) {
     const invitee = await store.users.findById(invite.userId);
     if (!invitee) continue;
-    await sendText(
-      deps,
-      invitee,
-      copy.cancelled(user.firstName ?? 'someone', request.activity, whenText(deps, request)),
-      {
-        kind: 'template',
-        level: 0,
-        requestId,
-        idempotencyKey: `cancelled:${requestId}:${invitee.id}`,
-      },
-    );
+    await sendText(deps, invitee, text, {
+      kind: 'template',
+      level: 0,
+      requestId,
+      idempotencyKey: `cancelled:${requestId}:${invitee.id}`,
+    });
   }
   return { ok: true };
 }
@@ -451,12 +549,17 @@ export async function sendCheckins(deps: Deps, requestId: string): Promise<void>
   for (const id of memberIds) {
     const member = await store.users.findById(id);
     if (!member) continue;
-    await sendText(deps, member, copy.checkin(request.activity, request.location), {
-      kind: 'template',
-      level: 1,
-      requestId,
-      idempotencyKey: `checkin:${requestId}:${id}`,
-    });
+    await sendText(
+      deps,
+      member,
+      copy.checkin(activityPhrase(request.activity, request.event), request.location),
+      {
+        kind: 'template',
+        level: 1,
+        requestId,
+        idempotencyKey: `checkin:${requestId}:${id}`,
+      },
+    );
   }
 }
 
@@ -478,9 +581,12 @@ export function summarizeRequest(deps: Deps, request: MeetupRequest) {
   return {
     request_id: request.id,
     activity: request.activity,
-    activity_casual: casualName(request.activity),
+    activity_casual: activityPhrase(request.activity, request.event),
+    event: request.event,
     people_needed: request.spots,
     when: whenText(deps, request),
     location: request.location,
+    // The requester's note, as invitees see it ("texas vs ou").
+    note: request.note,
   };
 }

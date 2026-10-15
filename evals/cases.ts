@@ -11,7 +11,7 @@
  * follow-up level over checks on wording, which varies run to run.
  */
 import { submitEmail } from '../src/app/onboarding.js';
-import { createRequest } from '../src/app/requests.js';
+import { createRequest, respondToInvite } from '../src/app/requests.js';
 import type { User } from '../src/domain/types.js';
 import { START, type TestApp } from '../tests/helpers.js';
 
@@ -82,6 +82,23 @@ const invited = async (app: TestApp) => {
     startsAt: TONIGHT_7PM,
     location: 'greg',
   });
+  await app.worker.runUntilIdle();
+  return user;
+};
+
+/** An onboarded user whose invite closed because someone else took the only spot. */
+const invitedThenFilled = async (app: TestApp) => {
+  const requester = await app.onboardedUser('Sam', ['basketball']);
+  const user = await app.onboardedUser('Kagan', ['basketball']);
+  const alex = await app.onboardedUser('Alex', ['basketball']);
+  const result = await createRequest(app.deps, requester, {
+    activity: 'basketball',
+    spots: 1,
+    startsAt: TONIGHT_7PM,
+    location: 'greg',
+  });
+  await app.worker.runUntilIdle();
+  if (result.ok) await respondToInvite(app.deps, alex, result.requestId, true);
   await app.worker.runUntilIdle();
   return user;
 };
@@ -205,6 +222,16 @@ export const CASES: EvalCase[] = [
     }),
   },
   {
+    name: 'names the game so invites can say which one',
+    setup: active,
+    text: 'need 3 people to go to the texas vs ou game saturday at 2:30 at DKR',
+    check: mustCall('create_request', (i) => {
+      if (i.activity !== 'watching_sports') return `activity is ${JSON.stringify(i.activity)}`;
+      const event = typeof i.event === 'string' ? i.event : '';
+      return /ou|oklahoma/i.test(event) ? null : `event does not name the game: "${event}"`;
+    }),
+  },
+  {
     name: 'is honest when there is nobody to ask at all',
     setup: alone,
     text: 'need 2 for pickleball at whitaker courts tonight at 7',
@@ -285,6 +312,16 @@ export const CASES: EvalCase[] = [
     setup: invited,
     text: '(reacted 👍 to "Sam needs 2 for hoops at greg, 7pm tonight. you in? (if yes i\'ll put you in a group chat, so they\'ll see your number)")',
     check: mustCall('respond_to_invite', (i) => (i.accept === true ? null : 'did not accept')),
+  },
+  {
+    name: 'tells someone plainly when the game they said yes to already filled',
+    setup: invitedThenFilled,
+    text: 'yeah im in',
+    check: all(mustNotCall('flag_for_human', 'create_request'), (o) =>
+      /fill|full|already|taken/i.test(o.messages.join(' '))
+        ? []
+        : ['reply does not say the game already filled'],
+    ),
   },
   {
     name: 'answers a question about an invite without accepting it',

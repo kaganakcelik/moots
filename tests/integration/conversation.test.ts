@@ -153,8 +153,12 @@ describe('conversation', () => {
 
     it('shortens a level 2 nudge when the user has a request closing soon', async () => {
       const kagan = await app.onboardedUser('Kagan', ['basketball']);
-      await app.onboardedUser('Sam', ['basketball']);
-      // Starts in 55 minutes, so it stops looking in 40.
+      // Enough people that waves are still going when the nudge is due; an
+      // "asked everyone" text to Kagan would replace the pending nudge.
+      for (const name of ['Sam', 'Alex', 'Jo', 'Max', 'Eli', 'Ava']) {
+        await app.onboardedUser(name, ['basketball']);
+      }
+      // Starts in 55 minutes, which is when it stops looking.
       await createRequest(app.deps, kagan, {
         activity: 'basketball',
         spots: 1,
@@ -172,8 +176,8 @@ describe('conversation', () => {
       const kaganNudges = () =>
         app.messaging.textsTo(kagan.phone).filter((t) => t === 'still there?');
 
-      // A quarter of the 40 minutes left, not the usual 15.
-      await app.advance(9 * MINUTE);
+      // A quarter of the 55 minutes left, not the usual 15.
+      await app.advance(13 * MINUTE);
       expect(kaganNudges()).toHaveLength(0);
       await app.advance(MINUTE);
       expect(kaganNudges()).toHaveLength(1);

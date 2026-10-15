@@ -245,6 +245,24 @@ function inviteStore(db: Db): InviteStore {
       return rows satisfies { invite: Invite; request: MeetupRequest }[];
     },
 
+    async listRecentlyClosedForUser(userId, since) {
+      const rows = await db
+        .select({ invite: invites, request: requests, requesterFirstName: users.firstName })
+        .from(invites)
+        .innerJoin(requests, eq(invites.requestId, requests.id))
+        .innerJoin(users, eq(requests.requesterId, users.id))
+        .where(
+          and(
+            eq(invites.userId, userId),
+            eq(invites.status, 'missed'),
+            ne(requests.status, 'open'),
+            gte(invites.sentAt, since),
+          ),
+        )
+        .orderBy(desc(invites.sentAt));
+      return rows satisfies { invite: Invite; request: MeetupRequest }[];
+    },
+
     find: async (requestId, userId) =>
       first(
         await db
@@ -347,6 +365,13 @@ function inviteStore(db: Db): InviteStore {
       await db
         .update(invites)
         .set({ status, respondedAt: at })
+        .where(and(eq(invites.requestId, requestId), eq(invites.userId, userId)));
+    },
+
+    async markAddedToGroup(requestId, userId, at) {
+      await db
+        .update(invites)
+        .set({ addedToGroupAt: at })
         .where(and(eq(invites.requestId, requestId), eq(invites.userId, userId)));
     },
 

@@ -1,0 +1,1 @@
+ALTER TABLE "invites" ADD COLUMN "added_to_group_at" timestamp with time zone;

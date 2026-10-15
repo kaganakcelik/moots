@@ -17,7 +17,8 @@ iPhone ◀─ Photon line ◀─ SDK space.send() ◀── PhotonMessaging ◀�
 - **One SDK instance does both directions.** `src/adapters/photon/spectrum.ts` creates a `Spectrum` instance with the iMessage provider (`@spectrum-ts/core` and `@spectrum-ts/imessage`, the lean install). It authenticates with the project id and secret and renews its own tokens.
 - **Sending needs the SDK.** Photon has no HTTP endpoint for sending a message. `PhotonMessaging` (`client.ts`) implements the `Messaging` port over two SDK calls:
   - `im.space.create(to)` then `space.send(text)`, for a one-to-one text;
-  - `im.space.create([a, b])` then `space.send(intro)`, for a group chat.
+  - `im.space.create([a, b])` then `space.send(intro)`, for a group chat, created at a request's first yes;
+  - `im.space.get(chatId, { phone: line })` then `space.add(phone)` and `space.send(line)`, to add each later yes and post their join line.
 - **Receiving uses the SDK stream, not webhooks.** `main.ts` loops over `imessage(app).messages`. Each message goes through `parsePhotonInbound` (`inbound.ts`), then `receiveInbound` (`src/app/inbox.ts`), which saves it to `inbound_events` and queues the `inbound` job. That is the same inbox-first path the old webhook used.
 - **No public URL or tunnel is needed.** The stream is an outbound connection from our server, so `npm run dev` on a laptop receives real texts.
 
@@ -64,11 +65,12 @@ The production plan is **Business**. The free plan is for testing with a handful
 
 Everything except the group chat itself works on the free plan: onboarding, requests, invites, answers, nudges, check-ins, STOP.
 
-When a request fills, `PhotonMessaging` sees `lineType: "shared"` (fetched once at startup from `GET https://spectrum.photon.codes/projects/{id}/imessage/`). It **simulates** the group chat by texting each member the intro, prefixed with:
+`PhotonMessaging` sees `lineType: "shared"` (fetched once at startup from `GET https://spectrum.photon.codes/projects/{id}/imessage/`) and **simulates** the group chat:
 
-> (test mode: photon's free plan can't make group chats, so this is where the group chat would start)
+- At a request's first yes, each member gets the intro one-to-one, prefixed with "(test mode: photon's free plan can't make group chats, so this is where the group chat would start)". It also logs `group chat simulated`.
+- When someone else says yes, adding them does nothing, and the join line ("alex is in: …") is texted to every member, including the new one, prefixed with "(test mode: this would be posted in the group chat)". The called-off notice works the same way.
 
-It also logs `group chat simulated`. On Business the same code creates a real group, with no change needed.
+On Business the same code creates, grows and posts in a real group, with no change needed.
 
 Setup:
 
@@ -176,7 +178,8 @@ Work through these on the free plan, and ask Photon what can't be tested:
    - If it isn't replayed, add a reconciliation step at startup, or register a webhook as a backup.
 2. **Does `space.send` support an idempotency key?** If not, should we use the advanced kit's `clientMessageId` for sends?
 3. **Does creating a group with people who already text us count toward the 50 new conversations per day?**
-4. **Adding an Android/SMS person to an iMessage group:** is it refused, or does it create a new chat? This matters for the rolling group chat plan (adding people as they say yes).
-5. **What does a real inbound message look like?** Log one and compare with `parsePhotonInbound`'s assumptions: `sender.id`, `space.type`, `space.phone`, and `content.target` on reactions.
-6. **Does `im.space.create(handle)` for a DM reuse the existing conversation** rather than starting a new one each time? The docs' webhook example uses `im.space(user)`, while the types expose `space.create`.
-7. **Is our line counted in a group's 3-member minimum?** This decides whether a one-person request (requester + one joiner) can have a group chat.
+4. **Adding an Android/SMS person to an iMessage group:** is it refused, or does it create a new chat? moots adds people to a request's chat as they say yes (`space.add`). If it creates a new chat, the stored chat id would be stale.
+5. **Does a re-add fail?** If the server dies between adding someone and recording it, the retry adds them again. The advanced kit rejects "already in the group"; whether Spectrum's `space.add` throws on it is unknown. If it does, the `group` job fails five times and is flagged.
+6. **What does a real inbound message look like?** Log one and compare with `parsePhotonInbound`'s assumptions: `sender.id`, `space.type`, `space.phone`, and `content.target` on reactions.
+7. **Does `im.space.create(handle)` for a DM reuse the existing conversation** rather than starting a new one each time? The docs' webhook example uses `im.space(user)`, while the types expose `space.create`.
+8. **Is our line counted in a group's 3-member minimum?** This decides whether a one-person request (requester + one joiner) can have a group chat.

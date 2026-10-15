@@ -33,16 +33,31 @@ export const DEFAULT_SETTINGS = {
   /** ...until this local hour (exclusive). */
   quietHoursEnd: 8,
 
-  /** A request stops looking for people this long before the event starts. */
-  requestCloseBeforeStartMs: 15 * MINUTE,
+  /** A request stops looking for people this long before the event starts. 0: it looks until the start. */
+  requestCloseBeforeStartMs: 0,
   /** ...but always stays open at least this long, so "right now" requests get a chance. */
   requestMinOpenMs: 20 * MINUTE,
   /** How far ahead a request may be scheduled. */
   requestMaxAheadMs: 7 * 24 * HOUR,
-  /** After the last possible wave, how long to wait before settling for a partial group. */
-  requestSettleAfterLastWaveMs: 15 * MINUTE,
+  /** Longest event name ("texas vs ou game"). Longer ones are cut at a word. */
+  requestEventMaxChars: 40,
+  /** Longest request note shown to invitees ("texas vs ou"). Longer ones are cut at a word. */
+  requestNoteMaxChars: 80,
+  /**
+   * When everyone who can be asked has been, how long until moots looks again.
+   * New people sign up and daily invite limits reset, so a request open for
+   * days keeps finding people.
+   */
+  waveRetryWhenExhaustedMs: 60 * MINUTE,
   /** How long after the start time moots asks whether the meetup happened. */
   checkinAfterStartMs: 2 * HOUR,
+
+  /**
+   * How far back the AI is shown invites that closed before the person
+   * answered, so a late "yeah" gets "that one filled up". The daily invite
+   * limit keeps this to at most 2.
+   */
+  closedInviteLookbackMs: 24 * HOUR,
 
   /** Lifetime of an emailed verification link. */
   verificationTtlMs: 1 * HOUR,

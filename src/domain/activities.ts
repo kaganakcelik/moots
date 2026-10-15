@@ -78,6 +78,28 @@ export function casualName(id: ActivityId): string {
   return ACTIVITIES[id].casual;
 }
 
+/**
+ * Activities that can name a specific event, and how the event reads inside a
+ * text. Only watching sports for now: "watching the texas vs ou game".
+ */
+const EVENT_PHRASES: Partial<Record<ActivityId, (event: string) => string>> = {
+  watching_sports: (event) => `watching the ${event}`,
+};
+
+/** True if requests for this activity can carry a specific event name. */
+export function takesEvent(id: ActivityId): boolean {
+  return id in EVENT_PHRASES;
+}
+
+/**
+ * How a request's activity reads inside a text: the casual name, or the
+ * specific event when there is one ("watching the texas vs ou game").
+ */
+export function activityPhrase(id: ActivityId, event: string | null): string {
+  const phrase = EVENT_PHRASES[id];
+  return event && phrase ? phrase(event.replace(/^the\s+/i, '')) : casualName(id);
+}
+
 /** The examples in the interests question, e.g. "hoops, pickleball, soccer, ...". */
 export function shortListText(): string {
   return SHORT_LIST.map(casualName).join(', ');

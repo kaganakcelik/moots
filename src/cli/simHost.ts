@@ -158,6 +158,12 @@ export async function startSimHost(port: number): Promise<{ close: () => Promise
       if ('id' in event) {
         const members = await Promise.all(event.to.map(label));
         broadcast({ type: 'group', members, body: event.body });
+      } else if ('added' in event) {
+        broadcast({ type: 'notice', body: `group chat: + ${await label(event.added)}` });
+      } else if ('groupBody' in event) {
+        const group = messaging.groups.find((g) => g.id === event.chatId);
+        const members = await Promise.all((group?.to ?? []).map(label));
+        broadcast({ type: 'group', members, body: event.groupBody });
       } else if (isPlayed(numberOf(event.to))) {
         sendTo(numberOf(event.to), { type: 'text', body: event.body });
       } else {

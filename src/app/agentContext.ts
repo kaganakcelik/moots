@@ -5,7 +5,7 @@
  * talking to comes from this snapshot plus the recent messages, both read
  * fresh from the database, so it can never act on stale state.
  */
-import type { User } from '../domain/types.js';
+import type { RequestStatus, User } from '../domain/types.js';
 import type { AgentTurn, AgentTrigger, TranscriptLine } from '../ports/services.js';
 import type { Deps } from './deps.js';
 import { summarizeRequest } from './requests.js';
@@ -13,14 +13,22 @@ import { summarizeRequest } from './requests.js';
 /** The user's profile and everything currently in flight for them. */
 export async function buildState(deps: Deps, user: User): Promise<Record<string, unknown>> {
   const { store } = deps;
-  const [interests, pendingVerification, openRequests, openInvites, pendingCheckins] =
-    await Promise.all([
-      store.users.getInterests(user.id),
-      store.verifications.latestPendingForUser(user.id),
-      store.requests.listOpenByRequester(user.id),
-      store.invites.listOpenForUser(user.id),
-      store.checkins.listPendingForUser(user.id),
-    ]);
+  const since = new Date(deps.clock.now().getTime() - deps.settings.closedInviteLookbackMs);
+  const [
+    interests,
+    pendingVerification,
+    openRequests,
+    openInvites,
+    closedInvites,
+    pendingCheckins,
+  ] = await Promise.all([
+    store.users.getInterests(user.id),
+    store.verifications.latestPendingForUser(user.id),
+    store.requests.listOpenByRequester(user.id),
+    store.invites.listOpenForUser(user.id),
+    store.invites.listRecentlyClosedForUser(user.id, since),
+    store.checkins.listPendingForUser(user.id),
+  ]);
 
   const myRequests = await Promise.all(
     openRequests.map(async (request) => {
@@ -64,8 +72,23 @@ export async function buildState(deps: Deps, user: User): Promise<Record<string,
       // False: they never listed this activity and were asked whether they would try it.
       on_their_list: invite.matchedInterest,
     })),
+    // Someone else's plan that ended before this person answered. Lets a late
+    // "yeah" get a plain "that one filled up" instead of confusion.
+    closed_invites: closedInvites.map(({ request, requesterFirstName }) => ({
+      ...summarizeRequest(deps, request),
+      from: requesterFirstName,
+      ended: endedAs(request.status),
+    })),
     pending_checkins: checkins,
   };
+}
+
+/** How a closed request ended, in the words the AI is told. */
+function endedAs(status: RequestStatus): 'filled' | 'started' | 'called_off' {
+  if (status === 'filled') return 'filled';
+  if (status === 'cancelled') return 'called_off';
+  // Partial and unfilled requests close at their start time.
+  return 'started';
 }
 
 /** Assembles a full turn: state, recent conversation and the reason for running. */

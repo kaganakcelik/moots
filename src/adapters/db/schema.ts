@@ -130,6 +130,8 @@ export const requests = pgTable(
     spots: integer('spots').notNull(),
     startsAt: instant('starts_at').notNull(),
     location: text('location').notNull(),
+    // A specific game or event, written into texts: "watching the texas vs ou game".
+    event: text('event'),
     note: text('note'),
     status: text('status').$type<RequestStatus>().notNull().default('open'),
     expiresAt: instant('expires_at').notNull(),
@@ -159,6 +161,9 @@ export const invites = pgTable(
     status: text('status').$type<InviteStatus>().notNull().default('sent'),
     sentAt: instant('sent_at').notNull(),
     respondedAt: instant('responded_at'),
+    // When this person was put into the request's group chat. Set once, so a
+    // retried job never adds someone twice or repeats their join line.
+    addedToGroupAt: instant('added_to_group_at'),
   },
   (t) => [
     // Nobody is invited to the same request twice.

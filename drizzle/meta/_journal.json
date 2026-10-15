@@ -22,6 +22,20 @@
       "when": 1792007617067,
       "tag": "0002_invite_matched_interest",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1792045781564,
+      "tag": "0003_request_event",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1792046642138,
+      "tag": "0004_invite_added_to_group",
+      "breakpoints": true
     }
   ]
 }

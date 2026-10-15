@@ -53,16 +53,16 @@ Do not reopen these without the user asking. Reasons are in `docs/decisions/`.
 
 - Onboarding: name, UT email, emailed link with a confirm button, interests, one usage example, then quiet.
 - UT email: domain is `utexas.edu` or ends in `.utexas.edu`.
-- Requests are on demand. Invites go out 5 at a time, 10 minutes apart. Max 2 invites per person per 24 hours.
+- Requests are on demand. Invites go out 5 at a time, 10 minutes apart. Max 2 invites per person per 24 hours. A request stays open until it starts or fills.
 - Invites go first to people who listed the activity; they get wave 1 to themselves. When they run short, later waves ask everyone else whether they would try it (wave 1 does, if nobody listed it), with a different invite; a yes adds the activity to their interests. See `docs/decisions/0008-fallback-to-everyone-when-matches-run-short.md`.
 - Invites name the requester by first name only.
-- moots stays in group chats and is silent after the intro.
+- The group chat starts at the first yes; each later yes is added with a one-line join message that repeats the plan. moots speaks in groups only for the intro, join lines and a called-off notice. See `docs/decisions/0009-rolling-group-chat.md`.
 - Follow-up levels on every outbound text: 0 never nudge, 1 after 6 hours, 2 after about 15 minutes. Invites to other users are always 0. See `docs/follow-up-levels.md`.
 - Default model is `claude-haiku-5-5`, set by `AGENT_MODEL`.
 
 ## Current state
 
-As of 2026-10-14: the agent passes the full eval set (22 cases) on `claude-haiku-5-5` against the real API. Messaging moved from Linq to Photon (see `docs/photon.md` and `docs/decisions/0007-photon-for-imessage.md`). Photon is written from its docs and not yet run against the account. Testing is on Photon's free plan: 10 allowlisted phones, group chats simulated. Production will be Business. Resend and Supabase have not been exercised yet. `docs/known-issues.md` lists what to verify; `docs/roadmap.md` has the order.
+As of 2026-10-14: the agent passes the full eval set (24 cases) on `claude-haiku-5-5` against the real API. Messaging moved from Linq to Photon (see `docs/photon.md` and `docs/decisions/0007-photon-for-imessage.md`). Photon is written from its docs and not yet run against the account. Testing is on Photon's free plan: 10 allowlisted phones, group chats simulated. Production will be Business. Resend and Supabase have not been exercised yet. `docs/known-issues.md` lists what to verify; `docs/roadmap.md` has the order.
 
 Photon delivers inbound texts over the SDK stream consumed in `src/main.ts`, not webhooks. Every send names the line the person texts (`users.line_phone`); keep it that way, because with several lines the SDK otherwise sends from a random number.
 

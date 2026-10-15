@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { nudgeTime, type NudgeRules } from '../../src/domain/followUp.js';
 import { requestExpiry, selectWave } from '../../src/domain/matching.js';
+import { cleanRequestText } from '../../src/domain/requestText.js';
 import { deferPastQuietHours, describeWhen, isQuietTime } from '../../src/domain/time.js';
 import type { Candidate } from '../../src/domain/types.js';
 import { parseUtEmail } from '../../src/domain/utEmail.js';
@@ -124,7 +125,7 @@ describe('describeWhen', () => {
     expect(describeWhen(austin('2026-10-13T18:00:00'), now, TZ)).toBe('tomorrow at 6pm');
   });
   it('names the weekday further out', () => {
-    expect(describeWhen(austin('2026-10-17T10:00:00'), now, TZ)).toBe('sat at 10am');
+    expect(describeWhen(austin('2026-10-17T10:00:00'), now, TZ)).toBe('saturday at 10am');
   });
 });
 
@@ -191,6 +192,48 @@ describe('selectWave', () => {
     const once = ids(selectWave(others, rules));
     expect(ids(selectWave([...others].reverse(), rules))).toEqual(once);
     expect(ids(selectWave(others, { ...rules, seed: 'request-2' }))).not.toEqual(once);
+  });
+});
+
+describe('cleanRequestText', () => {
+  const clean = (raw: string | null) => cleanRequestText(raw, 80);
+
+  it('keeps a short plain note', () => {
+    expect(clean('texas vs ou')).toBe('texas vs ou');
+    expect(clean('  chill run,\n 9 min pace ')).toBe('chill run, 9 min pace');
+  });
+
+  it('removes links, phone numbers and email addresses', () => {
+    expect(clean('texas vs ou, tickets at https://seatgeek.com/abc')).toBe(
+      'texas vs ou, tickets at',
+    );
+    expect(clean('bring a racket. text me 512-555-0100')).toBe('bring a racket. text me');
+    expect(clean('dm sam@gmail.com for details')).toBe('dm for details');
+    expect(clean('see venmo.com/sam')).toBe('see');
+  });
+
+  it('keeps numbers that are not phone numbers', () => {
+    expect(clean('first to 21, 3v3')).toBe('first to 21, 3v3');
+  });
+
+  it('turns double quotes into single ones, since the note is shown in quotes', () => {
+    expect(clean('the "big" game')).toBe("the 'big' game");
+  });
+
+  it('cuts a long note at a word', () => {
+    const note = clean(
+      'we are going to tailgate first near the stadium then head in for the game at kickoff',
+    );
+    expect(note!.length).toBeLessThanOrEqual(80);
+    expect(note).toBe(
+      'we are going to tailgate first near the stadium then head in for the game at',
+    );
+  });
+
+  it('returns null when nothing is left', () => {
+    expect(clean(null)).toBeNull();
+    expect(clean('  ')).toBeNull();
+    expect(clean('https://example.com')).toBeNull();
   });
 });
 

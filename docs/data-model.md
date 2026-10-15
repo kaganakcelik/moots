@@ -64,14 +64,18 @@ This table is the agent's conversation history, the audit trail, and the source 
 
 One row per "I need people for X".
 
-| Column                          | Notes                                                                                                |
-| ------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `spots`                         | How many other people the requester wants                                                            |
-| `starts_at`, `location`, `note` |                                                                                                      |
-| `status`                        | `open`, `filled`, `partial` (some spots), `unfilled` (nobody) or `cancelled`                         |
-| `expires_at`                    | When moots stops looking: 15 minutes before the start, but at least 20 minutes after creation        |
-| `group_chat_id`                 | Photon's chat id, once the group exists (`simulated:…` on the free plan, where groups are simulated) |
-| `group_line_phone`              | The line the group chat was created on (the requester's). Sends into the chat must name it.          |
+| Column                  | Notes                                                                                                                                       |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `spots`                 | How many other people the requester wants                                                                                                   |
+| `starts_at`, `location` |                                                                                                                                             |
+| `event`                 | A specific game, for watching sports only ("texas vs ou game"). Written into texts: "watching the texas vs ou game". At most 40 characters. |
+| `note`                  | Other specifics for invitees ("tailgating first"), quoted in invites and the group intro as the requester's words. At most 80 characters.   |
+| `status`                | `open`, `filled`, `partial` (some spots), `unfilled` (nobody) or `cancelled`                                                                |
+| `expires_at`            | When moots stops looking: the start time, but at least 20 minutes after creation                                                            |
+| `group_chat_id`         | Photon's chat id, once the group exists (`simulated:…` on the free plan, where groups are simulated)                                        |
+| `group_line_phone`      | The line the group chat was created on (the requester's). Sends into the chat must name it.                                                 |
+
+`event` and `note` are cleaned by `cleanRequestText` (`src/domain/requestText.ts`) before saving: one line, no links, phone numbers or email addresses.
 
 A request leaves `open` exactly once. The update that closes it has `where status = 'open'`, so concurrent attempts cannot both succeed.
 
@@ -79,11 +83,12 @@ A request leaves `open` exactly once. The update that closes it has `where statu
 
 One row per person asked, unique on request and user.
 
-| Column             | Notes                                                                                                                                                                                                                              |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `wave`             | Which batch they were in                                                                                                                                                                                                           |
-| `matched_interest` | True if they had listed the activity. False if they were asked whether they would try it, which decides the invite wording and whether a yes adds the activity to their interests. Also measures how often non-matches fill games. |
-| `status`           | `sent`, `accepted`, `declined` or `missed` (the request closed before they answered)                                                                                                                                               |
+| Column              | Notes                                                                                                                                                                                                                              |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `wave`              | Which batch they were in                                                                                                                                                                                                           |
+| `added_to_group_at` | When they were put into the request's group chat. Set once, so a retried `group` job never adds someone twice or repeats their join line.                                                                                          |
+| `matched_interest`  | True if they had listed the activity. False if they were asked whether they would try it, which decides the invite wording and whether a yes adds the activity to their interests. Also measures how often non-matches fill games. |
+| `status`            | `sent`, `accepted`, `declined` or `missed` (the request closed before they answered)                                                                                                                                               |
 
 The index on `(user_id, sent_at)` serves the daily invite cap.
 

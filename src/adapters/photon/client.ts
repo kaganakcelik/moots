@@ -7,9 +7,9 @@
  *
  * Three Photon facts shape it (details in docs/photon.md):
  *  - On the free and Pro plans the project sends from a shared pool of
- *    numbers that cannot create group chats. In that mode a group chat is
- *    simulated by texting each member the intro, so a whole request can be
- *    tested end to end before paying for a dedicated line.
+ *    numbers that cannot create or change group chats. In that mode a group
+ *    chat is simulated by texting each member what would be posted in it, so
+ *    a whole request can be tested end to end before paying for a line.
  *  - With several dedicated lines, a send without a line goes out from a
  *    random one. Every send passes the line the person texted, so they always
  *    hear from the number they know.
@@ -24,6 +24,10 @@ export interface PhotonTransport {
   sendDirect(to: string, body: string, line: string | null): Promise<string | null>;
   /** Creates a group chat with `to`, sends `body` into it, and returns the chat id. */
   createGroup(to: string[], body: string, line: string | null): Promise<string>;
+  /** Adds one person to an existing group chat. */
+  addMember(chatId: string, phone: string, line: string | null): Promise<void>;
+  /** Sends a message into an existing group chat. */
+  sendToGroup(chatId: string, body: string, line: string | null): Promise<void>;
 }
 
 export interface PhotonMessagingOptions {
@@ -39,6 +43,8 @@ const REMEMBERED_KEYS = 5000;
 
 export const SIMULATED_GROUP_PREFIX =
   "(test mode: photon's free plan can't make group chats, so this is where the group chat would start)";
+
+export const SIMULATED_GROUP_MESSAGE_PREFIX = '(test mode: this would be posted in the group chat)';
 
 export class PhotonMessaging implements Messaging {
   private readonly sent = new Map<string, SentMessage | string>();
@@ -85,6 +91,35 @@ export class PhotonMessaging implements Messaging {
     }
     this.remember(idempotencyKey, chatId);
     return chatId;
+  }
+
+  async addToGroupChat(chatId: string, phone: string, line: string | null = null): Promise<void> {
+    // On a shared line there is no real chat to add to. The join line that
+    // follows reaches the new person, since it is texted to every member.
+    if (this.options.lineType === 'shared') return;
+    await this.options.transport.addMember(chatId, phone, line);
+  }
+
+  async sendToGroupChat(
+    chatId: string,
+    body: string,
+    idempotencyKey: string,
+    members: string[],
+    line: string | null = null,
+  ): Promise<void> {
+    if (this.sent.has(idempotencyKey)) return;
+    if (this.options.lineType === 'shared') {
+      for (const member of members) {
+        await this.options.transport.sendDirect(
+          member,
+          `${SIMULATED_GROUP_MESSAGE_PREFIX}\n\n${body}`,
+          line,
+        );
+      }
+    } else {
+      await this.options.transport.sendToGroup(chatId, body, line);
+    }
+    this.remember(idempotencyKey, chatId);
   }
 
   private remember(key: string, value: SentMessage | string): void {

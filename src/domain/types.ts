@@ -81,6 +81,8 @@ export interface MeetupRequest {
   spots: number;
   startsAt: Date;
   location: string;
+  /** A specific game or event ("texas vs ou game"). Only for activities that take one. */
+  event: string | null;
   note: string | null;
   status: RequestStatus;
   /** When moots stops looking and settles with whoever said yes. */
@@ -104,6 +106,8 @@ export interface Invite {
   status: InviteStatus;
   sentAt: Date;
   respondedAt: Date | null;
+  /** When they were put into the group chat. Null until then. */
+  addedToGroupAt: Date | null;
 }
 
 /** A user who could be invited to a request, with what matching needs to rank them. */

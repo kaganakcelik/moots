@@ -34,30 +34,33 @@ University mail systems open every link in incoming email to scan it. If opening
 
 ## 2. Asking for people
 
-| #   | Who               | Text                                                                                                                          | What the server does                                                |
-| --- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| 1   | Kagan             | "need 2 people to hoop tn"                                                                                                    |                                                                     |
-| 2   | moots             | "what time and where?" _(AI)_ [2]                                                                                             | Nothing is filed until activity, count, time and place are known    |
-| 3   | Kagan             | "7 at greg"                                                                                                                   | `create_request`; the first wave is queued                          |
-| 4   | moots             | "on it, asking around now" _(AI)_ [0]                                                                                         |                                                                     |
-| 5   | moots → 5 hoopers | "Kagan needs 2 for hoops at greg, 7pm tonight. you in? (if yes i'll put you in a group chat, so they'll see your number)" [0] | Wave 1                                                              |
-| 6   | Sam               | "im in"                                                                                                                       | `respond_to_invite` takes a spot                                    |
-| 7   | moots → Sam       | "you're in. i'll start the group chat once it comes together" _(AI)_ [0]                                                      |                                                                     |
-| 8   | moots → Kagan     | "sam's in for hoops. 1 more to go." [0]                                                                                       |                                                                     |
-| 9   | Alex              | "yeah"                                                                                                                        | Takes the last spot; a `settle` job runs                            |
-| 10  | moots → group     | "moots here. kagan, sam and alex: hoops at greg, 7pm tonight. have fun, i'll stay out of the way."                            | Group chat created with all three; moots is silent in it afterwards |
+| #   | Who               | Text                                                                                                                          | What the server does                                                              |
+| --- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| 1   | Kagan             | "need 3 people to hoop tn"                                                                                                    |                                                                                   |
+| 2   | moots             | "what time and where?" _(AI)_ [2]                                                                                             | Nothing is filed until activity, count, time and place are known                  |
+| 3   | Kagan             | "7 at greg"                                                                                                                   | `create_request`; the first wave is queued; it stays open until 7pm               |
+| 4   | moots             | "on it, asking around now" _(AI)_ [0]                                                                                         |                                                                                   |
+| 5   | moots → 5 hoopers | "Kagan needs 3 for hoops at greg, 7pm tonight. you in? (if yes i'll put you in a group chat, so they'll see your number)" [0] | Wave 1                                                                            |
+| 6   | Sam               | "im in"                                                                                                                       | `respond_to_invite` takes a spot; a `group` job runs                              |
+| 7   | moots → group     | "moots here. kagan and sam: hoops at greg, 7pm tonight. have fun, i'll stay out of the way."                                  | Group chat created at the first yes, with Kagan and Sam                           |
+| 8   | moots → Sam       | "you're in, the group chat is coming now" _(AI)_ [0]                                                                          |                                                                                   |
+| 9   | moots → 5 more    | (the same invite)                                                                                                             | Wave 2, ten minutes later: spots are still open, so moots keeps asking            |
+| 10  | Alex              | "yeah"                                                                                                                        | Takes a spot; the `group` job adds Alex to the chat                               |
+| 11  | moots → group     | "alex is in: hoops at greg, 7pm tonight. 1 spot left, still asking around."                                                   | Someone added to a chat cannot see earlier messages, so the line repeats the plan |
+| 12  | Jo                | "down"                                                                                                                        | Takes the last spot; the request closes as `filled` and waves stop                |
+| 13  | moots → group     | "jo is in: hoops at greg, 7pm tonight. that's everyone, have fun."                                                            | moots says nothing more in the chat                                               |
 
 Variations:
 
-- **Not enough yeses in wave 1.** Ten minutes later wave 2 invites the next 5, and so on.
 - **A yes after it filled.** "that one already filled, i'll hit you up next time."
-- **Everyone has been asked.** The request settles 15 minutes after the last wave instead of waiting for the start time.
-- **Some but not all spots filled.** A group is created with whoever said yes. A smaller game beats none.
-- **Nobody said yes.** Kagan gets "no takers for hoops 7pm tonight, sorry. want me to try another time?"
+- **A late yes while spots are open.** Accepted, however long after the invite, until the start time.
+- **Everyone who can be asked has been.** Kagan gets one heads-up: "asked everyone who's around for hoops, 1 in so far. i'll keep looking till 7pm tonight." moots looks again every hour, since people sign up and daily invite limits reset.
+- **Start time reached with some spots filled.** The request closes as `partial`. The group chat already exists, so nothing is sent. A smaller game beats none.
+- **Start time reached with nobody in.** Kagan gets "no takers for hoops 7pm tonight, sorry. want me to try another time?"
 - **Few people listed the sport.** They get wave 1 to themselves. From wave 2 on, everyone else is asked whether they would try it (see below).
 - **Nobody listed the sport.** Wave 1 goes straight to everyone else, and the AI tells Kagan "nobody's listed pickleball yet, so i'm asking people who might be down to try it."
 - **Nobody to ask at all** (no other active users, or all at their daily limit). The request closes on the spot and the AI tells Kagan directly, without sending any invites.
-- **Kagan cancels.** People who had said yes get "heads up, kagan called off hoops 7pm tonight."
+- **Kagan cancels.** Once the group chat exists, one message there: "heads up, kagan called off hoops 7pm tonight." Before that, anyone who said yes gets it one-to-one. Nobody is added afterwards.
 - **Late at night.** No invites go out between 11pm and 8am. A request for later in the day is filed and the requester is told invites start at 8am. A request that would start before 8am is not filed, and the requester is told why.
 
 ### Who gets invited
@@ -73,6 +76,12 @@ Among those, the order is:
 
 1. **People who listed the activity**, longest-uninvited first. If any exist, they get wave 1 to themselves, so a spot goes to someone who wants it before anyone else is asked.
 2. **Everyone else**, in random order, once those run out. A wave can mix the last matches with the first of everyone else. If nobody listed the activity, wave 1 starts here.
+
+When a watching-sports request names a game, the AI saves it as the request's event and it is written into every text about the request:
+
+> "Zoe needs 3 for watching the texas vs ou game at DKR, saturday at 2:30pm. you in? (if yes i'll put you in a group chat, so they'll see your number)"
+
+Other specifics ("tailgating first", "all levels") go in the note, which invites and the group intro quote as the requester's words: `zoe says: "tailgating first".` Both are one user's words sent to others, so code strips links, phone numbers and email addresses from them and caps the event at 40 characters and the note at 80 (`src/domain/requestText.ts`). Times spell out the weekday ("saturday at 2:30pm").
 
 Everyone else gets a different invite that says why:
 
@@ -107,4 +116,6 @@ Two hours after the start time, everyone who was in the group gets a one-to-one 
 
 ## 5. Group chats
 
-moots is a member of every group it creates and stays silent after the intro. Messages in group chats are ignored by the server.
+moots is a member of every group it creates. It speaks there only to post the intro, one line each time someone joins, and a called-off notice. Messages in group chats are ignored by the server.
+
+On Photon's free plan there are no real group chats: each of those messages is texted to every member one-to-one, marked "test mode" (see [photon.md](photon.md#testing-on-the-free-plan)).

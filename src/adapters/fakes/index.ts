@@ -27,17 +27,33 @@ export interface RecordedText {
 
 export interface RecordedGroup {
   id: string;
+  /** Everyone in the chat besides us, including people added later. */
   to: string[];
   body: string;
   line: string | null;
 }
 
+/** Someone added to an existing group chat. */
+export interface RecordedGroupAdd {
+  chatId: string;
+  added: string;
+}
+
+/** A message posted in an existing group chat. */
+export interface RecordedGroupMessage {
+  chatId: string;
+  groupBody: string;
+}
+
+export type RecordedSend = RecordedText | RecordedGroup | RecordedGroupAdd | RecordedGroupMessage;
+
 /** Records texts and group chats instead of sending them. */
 export class FakeMessaging implements Messaging {
   readonly texts: RecordedText[] = [];
   readonly groups: RecordedGroup[] = [];
-  /** Called for every text and group, e.g. to print it in the simulator. */
-  onSend: ((event: RecordedText | RecordedGroup) => void) | null = null;
+  readonly groupMessages: RecordedGroupMessage[] = [];
+  /** Called for every text, group, add and group message, e.g. to print it in the simulator. */
+  onSend: ((event: RecordedSend) => void) | null = null;
   private readonly seenKeys = new Set<string>();
 
   sendText(
@@ -68,6 +84,31 @@ export class FakeMessaging implements Messaging {
     this.groups.push(group);
     this.onSend?.(group);
     return Promise.resolve(group.id);
+  }
+
+  addToGroupChat(chatId: string, phone: string): Promise<void> {
+    const group = this.groups.find((g) => g.id === chatId);
+    if (!group) return Promise.reject(new Error(`no group chat ${chatId}`));
+    if (!group.to.includes(phone)) {
+      group.to.push(phone);
+      this.onSend?.({ chatId, added: phone });
+    }
+    return Promise.resolve();
+  }
+
+  sendToGroupChat(chatId: string, body: string, idempotencyKey: string): Promise<void> {
+    if (!this.seenKeys.has(idempotencyKey)) {
+      this.seenKeys.add(idempotencyKey);
+      const message = { chatId, groupBody: body };
+      this.groupMessages.push(message);
+      this.onSend?.(message);
+    }
+    return Promise.resolve();
+  }
+
+  /** Messages posted in one group chat after its intro, in order. */
+  messagesIn(chatId: string): string[] {
+    return this.groupMessages.filter((m) => m.chatId === chatId).map((m) => m.groupBody);
   }
 
   /** Every text sent to one number, in order. */

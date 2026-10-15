@@ -15,7 +15,7 @@ The agent is Claude, called once per turn. It reads what a user wrote, decides w
 The agent has no memory. Each turn it receives one message containing:
 
 - **The current time**, in Central, with the UTC offset. This is how it turns "tn at 7" into a timestamp.
-- **State**: the user's profile, their open requests, their unanswered invites and their pending check-ins, as JSON read fresh from the database.
+- **State**: the user's profile, their open requests, their unanswered invites, invites that closed before they answered (last 24 hours), and their pending check-ins, as JSON read fresh from the database.
 - **Recent messages**: the last 20 texts in the thread.
 - **The trigger**: either the user's new text, or a note that they have gone quiet and a nudge is due.
 
@@ -70,6 +70,10 @@ The system prompt is a single fixed string, so the API can cache it. **Do not pu
 The prompt explains reasons, not just rules ("a needless nudge makes people block the number"), because the model applies a rule better when it knows what the rule is for.
 
 The activity list in the prompt and in the tool schemas is generated from `src/domain/activities.ts`. Add an activity there and both update.
+
+`create_request` takes two optional fields that other users will read. `event` is the specific game for watching sports ("texas vs ou game"), written into texts as "watching the texas vs ou game"; code drops it for other activities. `note` holds other specifics (level, what to bring) and is quoted as the requester's words. The prompt asks for a few words and no links, prices or contact details; code strips those anyway. Requests in the turn state include both, so the AI can answer "which game is it?".
+
+The turn state also has `closed_invites`: this person's invites from the last 24 hours to someone else's plan that ended before they answered, each with `from` and `ended` (`filled`, `started` or `called_off`). Without it, a late "yeah" to a game that had filled looked like a reply to nothing, and the AI flagged it. Now it answers "sam's game filled up, i'll hit you up next time", and an eval case checks that. It is at most 2 entries, since nobody gets more than 2 invites a day.
 
 Each open invite in the turn state carries `on_their_list`. When it is false, the person never listed that activity and was asked whether they would try it; the prompt tells the AI to explain that if asked. A yes adds the activity to their interests, which code does, not the AI. `create_request` returns `interestedPeople` alongside `eligiblePeople`, so the AI can say "nobody's listed pickleball yet, so i'm asking people who might be down to try it".
 

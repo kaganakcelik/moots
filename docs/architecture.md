@@ -73,13 +73,14 @@ Claude has no tool that texts another user. It can file a request; code sends th
 
 Anything that happens later, or that should not hold up the inbound stream, is a row in the `jobs` table:
 
-| Job       | When it runs                                         | What it does                                  |
-| --------- | ---------------------------------------------------- | --------------------------------------------- |
-| `inbound` | Immediately                                          | Handles one text from a user                  |
-| `wave`    | Now, then every 10 minutes                           | Sends the next batch of invites for a request |
-| `settle`  | When a request fills or its time runs out            | Closes the request and creates the group chat |
-| `nudge`   | 6 hours or about 15 minutes after an unanswered text | Sends one nudge                               |
-| `checkin` | 2 hours after a meetup's start                       | Asks everyone whether it happened             |
+| Job       | When it runs                                         | What it does                                                                                 |
+| --------- | ---------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `inbound` | Immediately                                          | Handles one text from a user                                                                 |
+| `wave`    | Now, then every 10 minutes                           | Sends the next batch of invites for a request                                                |
+| `settle`  | At the start time, if the request is still open      | Closes it as partial or unfilled; tells the requester if nobody came                         |
+| `group`   | After each yes                                       | Creates the group chat at the first yes, then adds each new person and posts their join line |
+| `nudge`   | 6 hours or about 15 minutes after an unanswered text | Sends one nudge                                                                              |
+| `checkin` | 2 hours after a meetup's start                       | Asks everyone whether it happened                                                            |
 
 The worker (`src/jobs/worker.ts`) polls for due jobs. Jobs that share a lock key run one at a time: everything for one phone number shares a key, and so does everything for one request. Failed jobs retry with backoff and, after five attempts, are marked failed and flagged for a person.
 

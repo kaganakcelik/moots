@@ -8,7 +8,8 @@ What to do next, in order, and what was left out on purpose.
 2. **Photon free plan.** Text moots from real phones ([operations.md](operations.md#texting-moots-from-a-real-phone-photon-free-plan)) and work through "To confirm" in [photon.md](photon.md#to-confirm), starting with whether texts sent while the server is down are replayed.
 3. **Fix what the simulator stress test found (2026-10-13).**
    - Once a game fills, moots can't see it: nobody can cancel or drop out, and "who's coming" is answered wrongly.
-   - Requests close 25–45 minutes after filing instead of near the start time (planned: keep them open until start, and grow the group chat as people say yes).
+   - ~~Requests close 25–45 minutes after filing.~~ Done 2026-10-15: requests stay open until the start, and the group chat grows as people say yes ([decision 0009](decisions/0009-rolling-group-chat.md)).
+   - ~~A yes after a request filled is answered "i don't see an open invite" and flagged.~~ Done 2026-10-15: the AI is shown recently closed invites and says it filled.
    - Changing or retrying a request re-invites the same people.
    - Coming back after STOP is unreliable.
    - A requester who texts STOP leaves their game running.

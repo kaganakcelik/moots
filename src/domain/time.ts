@@ -75,9 +75,20 @@ function clockText(hour: number, minute: number): string {
   return minute === 0 ? `${h}${suffix}` : `${h}:${String(minute).padStart(2, '0')}${suffix}`;
 }
 
+const FULL_WEEKDAY: Record<string, string> = {
+  sun: 'sunday',
+  mon: 'monday',
+  tue: 'tuesday',
+  wed: 'wednesday',
+  thu: 'thursday',
+  fri: 'friday',
+  sat: 'saturday',
+};
+
 /**
  * Describes a time the way a friend would text it, relative to `now`:
- * "7pm tonight", "3pm today", "tomorrow at 6:30pm", "sat at 4pm".
+ * "7pm tonight", "3pm today", "tomorrow at 6:30pm", "saturday at 4pm".
+ * Weekdays are spelled out: "sat" reads as shorthand in an invite.
  */
 export function describeWhen(when: Date, now: Date, timeZone: string): string {
   const w = localParts(when, timeZone);
@@ -90,7 +101,7 @@ export function describeWhen(when: Date, now: Date, timeZone: string): string {
 
   if (daysAhead === 0) return w.hour >= 17 ? `${clock} tonight` : `${clock} today`;
   if (daysAhead === 1) return `tomorrow at ${clock}`;
-  return `${w.weekday} at ${clock}`;
+  return `${FULL_WEEKDAY[w.weekday] ?? w.weekday} at ${clock}`;
 }
 
 /** A full local timestamp for the agent's context, e.g. "Mon 2026-10-12 18:05". */

@@ -27,6 +27,8 @@ export const NudgePayload = z.object({ messageId: z.string() });
 export const WavePayload = z.object({ requestId: z.string(), wave: z.number().int() });
 /** Stop looking and settle a request with whoever said yes. */
 export const SettlePayload = z.object({ requestId: z.string() });
+/** Bring a request's group chat up to date with everyone who has said yes. */
+export const GroupPayload = z.object({ requestId: z.string() });
 /** Ask everyone in a meetup whether it happened. */
 export const CheckinPayload = z.object({ requestId: z.string() });
 
@@ -35,6 +37,7 @@ export const JOB_KINDS = {
   nudge: 'nudge',
   wave: 'wave',
   settle: 'settle',
+  group: 'group',
   checkin: 'checkin',
 } as const;
 

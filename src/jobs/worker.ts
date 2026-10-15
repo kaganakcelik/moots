@@ -17,13 +17,14 @@ import { handleInbound, handleNudge } from '../app/conversation.js';
 import type { Deps } from '../app/deps.js';
 import {
   CheckinPayload,
+  GroupPayload,
   InboundPayload,
   JOB_KINDS,
   NudgePayload,
   SettlePayload,
   WavePayload,
 } from '../app/jobs.js';
-import { sendCheckins, sendWave, settleRequest } from '../app/requests.js';
+import { sendCheckins, sendWave, settleRequest, syncGroup } from '../app/requests.js';
 import type { Job } from '../domain/types.js';
 
 type Handler = (deps: Deps, payload: unknown) => Promise<void>;
@@ -36,6 +37,7 @@ const HANDLERS: Record<string, Handler> = {
     return sendWave(deps, requestId, wave);
   },
   [JOB_KINDS.settle]: (deps, p) => settleRequest(deps, SettlePayload.parse(p).requestId),
+  [JOB_KINDS.group]: (deps, p) => syncGroup(deps, GroupPayload.parse(p).requestId),
   [JOB_KINDS.checkin]: (deps, p) => sendCheckins(deps, CheckinPayload.parse(p).requestId),
 };
 

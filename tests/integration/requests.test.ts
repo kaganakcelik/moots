@@ -4,6 +4,7 @@ import {
   cancelRequest,
   createRequest,
   respondToInvite,
+  syncGroup,
 } from '../../src/app/requests.js';
 import type { User } from '../../src/domain/types.js';
 import { createTestApp, HOUR, MINUTE, START, type TestApp } from '../helpers.js';
@@ -58,28 +59,35 @@ describe('requests', () => {
       "Kagan needs 2 for hoops at greg, 7pm tonight. you in? (if yes i'll put you in a group chat, so they'll see your number)",
     );
 
-    // First yes: a spot, and the requester hears about it.
+    // First yes: the group chat starts with Kagan and Sam.
     expect(await respondToInvite(app.deps, sam!, requestId, true)).toMatchObject({
       outcome: 'accepted',
-      groupChat: 'when_spots_fill_or_time_is_up',
-    });
-    expect(app.messaging.lastTextTo(kagan.phone)).toBe("sam's in for hoops. 1 more to go.");
-    expect(app.messaging.groups).toHaveLength(0);
-
-    // Second yes fills it and the group chat is created.
-    expect(await respondToInvite(app.deps, alex!, requestId, true)).toMatchObject({
-      outcome: 'accepted',
-      groupChat: 'being_created',
+      groupChat: 'creating',
     });
     await app.worker.runUntilIdle();
     expect(app.messaging.groups).toHaveLength(1);
-    // The requester comes first; the order of the others is not significant.
-    expect(app.messaging.groups[0]!.to[0]).toBe(kagan.phone);
-    expect([...app.messaging.groups[0]!.to].sort()).toEqual(
-      [kagan.phone, sam!.phone, alex!.phone].sort(),
+    const chat = app.messaging.groups[0]!;
+    expect(chat.to).toEqual([kagan.phone, sam!.phone]);
+    expect(chat.body).toBe(
+      "moots here. kagan and sam: hoops at greg, 7pm tonight. have fun, i'll stay out of the way.",
     );
     // Plain text only: a link in a new chat's first message hurts deliverability.
-    expect(app.messaging.groups[0]!.body).not.toMatch(/https?:/);
+    expect(chat.body).not.toMatch(/https?:/);
+    // The group shows it, so the requester gets no separate text.
+    expect(app.messaging.textsTo(kagan.phone)).toHaveLength(0);
+    expect((await app.deps.store.requests.findById(requestId))!.status).toBe('open');
+
+    // Second yes takes the last spot: Alex joins the same chat and it closes.
+    expect(await respondToInvite(app.deps, alex!, requestId, true)).toMatchObject({
+      outcome: 'accepted',
+      groupChat: 'adding',
+    });
+    await app.worker.runUntilIdle();
+    expect(app.messaging.groups).toHaveLength(1);
+    expect(chat.to).toEqual([kagan.phone, sam!.phone, alex!.phone]);
+    expect(app.messaging.messagesIn(chat.id)).toEqual([
+      "alex is in: hoops at greg, 7pm tonight. that's everyone, have fun.",
+    ]);
     expect((await app.deps.store.requests.findById(requestId))!.status).toBe('filled');
 
     // A yes after it filled is turned away.
@@ -182,6 +190,48 @@ describe('requests', () => {
     );
   });
 
+  it("quotes the requester's note in invites and the group intro, minus any link", async () => {
+    const [sam] = await hoopers(1);
+    await createRequest(app.deps, kagan, {
+      activity: 'basketball',
+      spots: 1,
+      startsAt: TONIGHT,
+      location: 'greg',
+      note: 'full court, bring a ball. pics at https://insta.gram/x',
+    });
+    await app.worker.runUntilIdle();
+    expect(app.messaging.lastTextTo(sam!.phone)).toBe(
+      'Kagan needs 1 more for hoops at greg, 7pm tonight. kagan says: "full court, bring a ball. pics at". you in? ' +
+        "(if yes i'll put you in a group chat, so they'll see your number)",
+    );
+  });
+
+  it('writes the game into the sentence when watching sports, and ignores it otherwise', async () => {
+    const fan = await app.onboardedUser('Fan', ['watching_sports']);
+    const [sam] = await hoopers(1);
+    await createRequest(app.deps, kagan, {
+      activity: 'watching_sports',
+      spots: 1,
+      startsAt: TONIGHT,
+      location: 'DKR',
+      event: 'the texas vs ou game',
+    });
+    await createRequest(app.deps, kagan, {
+      activity: 'basketball',
+      spots: 1,
+      startsAt: TONIGHT,
+      location: 'greg',
+      event: 'pickup run',
+    });
+    await app.worker.runUntilIdle();
+
+    expect(app.messaging.lastTextTo(fan.phone)).toBe(
+      'Kagan needs 1 more for watching the texas vs ou game at DKR, 7pm tonight. you in? ' +
+        "(if yes i'll put you in a group chat, so they'll see your number)",
+    );
+    expect(app.messaging.lastTextTo(sam!.phone)).toContain('Kagan needs 1 more for hoops at greg');
+  });
+
   it('goes straight to everyone else when nobody listed the activity', async () => {
     const [runner, lifter] = await Promise.all([
       app.onboardedUser('Runner', ['running']),
@@ -256,18 +306,125 @@ describe('requests', () => {
     expect(app.messaging.groups).toHaveLength(0);
   });
 
-  it('makes a smaller group when only some spots fill', async () => {
+  it('keeps looking until the start, then closes with whoever is in', async () => {
     const [sam] = await hoopers(2);
     const requestId = idOf(await hoopRequest(2));
     await app.worker.runUntilIdle();
     await respondToInvite(app.deps, sam!, requestId, true);
-
-    // Everyone has been asked, so it settles 15 minutes after the last wave
-    // rather than making the requester wait for the start time.
-    await app.advance(10 * MINUTE);
-    await app.advance(15 * MINUTE);
-    expect((await app.deps.store.requests.findById(requestId))!.status).toBe('partial');
+    await app.worker.runUntilIdle();
     expect(app.messaging.groups[0]!.to).toEqual([kagan.phone, sam!.phone]);
+
+    // Everyone has been asked: the requester hears so once, and it stays open.
+    await app.advance(10 * MINUTE);
+    expect(app.messaging.textsTo(kagan.phone)).toEqual([
+      "asked everyone who's around for hoops, 1 in so far. i'll keep looking till 7pm tonight.",
+    ]);
+    await app.advance(2 * HOUR);
+    expect((await app.deps.store.requests.findById(requestId))!.status).toBe('open');
+    expect(app.messaging.textsTo(kagan.phone)).toHaveLength(1);
+
+    // At the start time it closes as a smaller game, with nothing more to say.
+    await app.advance(2 * HOUR);
+    expect((await app.deps.store.requests.findById(requestId))!.status).toBe('partial');
+    expect(app.messaging.textsTo(kagan.phone)).toHaveLength(1);
+  });
+
+  it('keeps inviting after the group chat starts, and adds later yeses to it', async () => {
+    const people = await hoopers(8);
+    const requestId = idOf(await hoopRequest(3));
+    await app.worker.runUntilIdle();
+    const wave1 = invited();
+    const first = people.find((p) => p.phone === wave1[0])!;
+    await respondToInvite(app.deps, first, requestId, true);
+    await app.worker.runUntilIdle();
+
+    // Wave 2 still goes out, and a yes from it joins the same chat.
+    await app.advance(10 * MINUTE);
+    const late = people.find((p) => !wave1.includes(p.phone))!;
+    expect(app.messaging.lastTextTo(late.phone)).toContain('you in?');
+    expect(await respondToInvite(app.deps, late, requestId, true)).toMatchObject({
+      groupChat: 'adding',
+    });
+    await app.worker.runUntilIdle();
+
+    const chat = app.messaging.groups[0]!;
+    expect(app.messaging.groups).toHaveLength(1);
+    expect(chat.to).toEqual([kagan.phone, first.phone, late.phone]);
+    expect(app.messaging.messagesIn(chat.id)).toEqual([
+      `${late.firstName!.toLowerCase()} is in: hoops at greg, 7pm tonight. 1 spot left, still asking around.`,
+    ]);
+  });
+
+  it('accepts a yes hours after the invite while the game is still ahead', async () => {
+    const [sam] = await hoopers(1);
+    const requestId = idOf(await hoopRequest(2));
+    await app.worker.runUntilIdle();
+    await app.advance(3 * HOUR);
+    expect(await respondToInvite(app.deps, sam!, requestId, true)).toMatchObject({
+      outcome: 'accepted',
+    });
+  });
+
+  it('tells the requester about no takers only at the start time', async () => {
+    await hoopers(1);
+    const requestId = idOf(await hoopRequest(2));
+    await app.worker.runUntilIdle();
+    await app.advance(10 * MINUTE);
+    await app.advance(3 * HOUR);
+    expect(app.messaging.textsTo(kagan.phone).join(' ')).not.toContain('no takers');
+    await app.advance(HOUR);
+    expect((await app.deps.store.requests.findById(requestId))!.status).toBe('unfilled');
+    expect(app.messaging.lastTextTo(kagan.phone)).toContain('no takers for hoops');
+  });
+
+  it('makes one chat when the first two yeses land together', async () => {
+    const [sam, alex] = await hoopers(2);
+    const requestId = idOf(await hoopRequest(3));
+    await app.worker.runUntilIdle();
+    await Promise.all([
+      respondToInvite(app.deps, sam!, requestId, true),
+      respondToInvite(app.deps, alex!, requestId, true),
+    ]);
+    await app.worker.runUntilIdle();
+    expect(app.messaging.groups).toHaveLength(1);
+    expect([...app.messaging.groups[0]!.to].sort()).toEqual(
+      [kagan.phone, sam!.phone, alex!.phone].sort(),
+    );
+    expect(app.messaging.messagesIn(app.messaging.groups[0]!.id)).toEqual([]);
+  });
+
+  it('never adds anyone twice or repeats a join line when the group job reruns', async () => {
+    const [sam, alex] = await hoopers(2);
+    const requestId = idOf(await hoopRequest(3));
+    await app.worker.runUntilIdle();
+    await respondToInvite(app.deps, sam!, requestId, true);
+    await app.worker.runUntilIdle();
+    await respondToInvite(app.deps, alex!, requestId, true);
+    await app.worker.runUntilIdle();
+    await syncGroup(app.deps, requestId);
+    await syncGroup(app.deps, requestId);
+
+    const chat = app.messaging.groups[0]!;
+    expect(chat.to).toEqual([kagan.phone, sam!.phone, alex!.phone]);
+    expect(app.messaging.messagesIn(chat.id)).toHaveLength(1);
+  });
+
+  it('tells the group once when the requester cancels, and adds nobody after', async () => {
+    const [sam, alex] = await hoopers(2);
+    const requestId = idOf(await hoopRequest(3));
+    await app.worker.runUntilIdle();
+    await respondToInvite(app.deps, sam!, requestId, true);
+    await app.worker.runUntilIdle();
+
+    expect(await cancelRequest(app.deps, kagan, requestId)).toEqual({ ok: true });
+    const chat = app.messaging.groups[0]!;
+    expect(app.messaging.messagesIn(chat.id)).toEqual([
+      'heads up, kagan called off hoops 7pm tonight.',
+    ]);
+    expect(app.messaging.textsTo(sam!.phone).at(-1)).not.toContain('called off');
+    expect(await respondToInvite(app.deps, alex!, requestId, true)).toMatchObject({ ok: false });
+    await syncGroup(app.deps, requestId);
+    expect(chat.to).toEqual([kagan.phone, sam!.phone]);
   });
 
   it('holds invites overnight and sends them in the morning', async () => {

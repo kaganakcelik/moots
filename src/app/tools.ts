@@ -48,6 +48,7 @@ const handlers: Handlers = {
       spots: input.people_needed,
       startsAt,
       location: input.location,
+      event: input.event ?? null,
       note: input.note ?? null,
     });
   },

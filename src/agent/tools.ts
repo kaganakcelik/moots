@@ -55,7 +55,18 @@ export const TOOLS = {
           'Start time as ISO 8601 with a UTC offset, e.g. 2026-10-12T19:00:00-05:00. Work it out from the current local time you are given.',
         ),
       location: z.string().describe('Where, as the user said it, e.g. "greg".'),
-      note: z.string().optional().describe('Any extra detail worth passing on.'),
+      event: z
+        .string()
+        .optional()
+        .describe(
+          'Only for watching_sports: the specific game, as a short name that reads after "watching the", e.g. "texas vs ou game" or "super bowl". Leave out otherwise.',
+        ),
+      note: z
+        .string()
+        .optional()
+        .describe(
+          "Other specifics the people invited should know, quoted to them as the requester's words: level, what to bring, plans like tailgating first. A few words. Not the game name (that goes in event). No links, prices or contact details.",
+        ),
     }),
   },
   cancel_request: {

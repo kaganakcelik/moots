@@ -6,11 +6,11 @@ What is risky, unconfirmed or deliberately limited in the current build. Delete 
 
 | Area               | State                                                                                                                                                                     | To close it                                                                                           |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| **Claude agent**   | Verified on 2026-10-14: the sample set (`npm run eval`) passes 22 of 22 on `claude-haiku-5-5`. Stress-tested in the simulator on 2026-10-13; see the open problems below. | Use `npm run sim` for a full onboarding and request, and add an eval case for anything it gets wrong. |
+| **Claude agent**   | Verified on 2026-10-14: the sample set (`npm run eval`) passes 24 of 24 on `claude-haiku-5-5`. Stress-tested in the simulator on 2026-10-13; see the open problems below. | Use `npm run sim` for a full onboarding and request, and add an eval case for anything it gets wrong. |
 | **Photon**         | Written from Photon's docs and SDK types (2026-10-14). Not yet run against the account. Group chats can't be tested on the free plan.                                     | Work through "To confirm" in [photon.md](photon.md#to-confirm).                                       |
 | **Resend**         | Written from the public API.                                                                                                                                              | Send one real verification email.                                                                     |
 | **Supabase**       | The same SQL runs in tests on PGlite, but not yet against Supabase.                                                                                                       | Run `npm run db:migrate` against a project and start the server.                                      |
-| **Prompt quality** | One round of tuning against the real model. 22 cases is a small sample.                                                                                                   | Add cases from real conversations as they come in.                                                    |
+| **Prompt quality** | One round of tuning against the real model. 24 cases is a small sample.                                                                                                   | Add cases from real conversations as they come in.                                                    |
 
 ## Product risks
 
@@ -78,6 +78,10 @@ On the free and Pro plans the adapter simulates the group by texting each member
 
 iMessage can send from a phone number or an Apple ID email. moots keys users by whichever handle arrives, so someone who texts from both would get two profiles. Rare; merge by hand if it happens.
 
+### The "asked everyone" heads-up replaces a pending nudge
+
+Any text moots sends cancels the nudge waiting on an earlier one, so a requester never gets two nudges. The one-time "asked everyone who's around" text does this too: if moots had just asked the requester a question, that question is no longer nudged.
+
 ### Quiet-hours math ignores daylight saving changes
 
 On the two nights a year the clocks change, a deferred nudge lands an hour off.
@@ -101,6 +105,6 @@ Flags are closed by setting `resolved_at` in the database.
 ## Open product questions
 
 - Should moots tell the requester who declined, or only who joined? Currently only who joined.
-- Should people who said yes be told when a request ends partially filled? Currently they learn from the group chat.
+- Should people who said yes be told when a request ends partially filled? Currently they see who joined in the group chat.
 - What should happen when a request needs 1 person, if Photon's group minimum of 3 does not count our own number? See [photon.md](photon.md#to-confirm).
 - Should skill level affect matching? It is collected but unused.

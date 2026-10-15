@@ -78,6 +78,14 @@ export async function connectPhoton(options: {
         await space.send(body);
         return space.id;
       },
+      async addMember(chatId, phone, line) {
+        const space = await im.space.get(chatId, params(line));
+        await space.add(phone);
+      },
+      async sendToGroup(chatId, body, line) {
+        const space = await im.space.get(chatId, params(line));
+        await space.send(body);
+      },
     },
     stop: () => app.stop(),
   };
