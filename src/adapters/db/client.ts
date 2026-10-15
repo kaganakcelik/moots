@@ -34,7 +34,9 @@ const MIGRATIONS_FOLDER = fileURLToPath(new URL('../../../drizzle', import.meta.
 /** Connects to a real Postgres, e.g. the Supabase connection string. */
 export function connectPostgres(url: string): DbHandle {
   // `prepare: false` is required by Supabase's transaction-mode connection pooler.
-  const client = postgres(url, { prepare: false });
+  // Postgres notices ("schema already exists, skipping" on every migrate) are
+  // routine and would otherwise be printed raw into the logs.
+  const client = postgres(url, { prepare: false, onnotice: () => {} });
   const db = drizzlePostgres(client, { schema });
   return {
     db,
