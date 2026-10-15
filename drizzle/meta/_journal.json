@@ -36,6 +36,13 @@
       "when": 1792046642138,
       "tag": "0004_invite_added_to_group",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1792098825245,
+      "tag": "0005_enable_row_level_security",
+      "breakpoints": true
     }
   ]
 }

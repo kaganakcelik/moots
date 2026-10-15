@@ -470,9 +470,11 @@ describe('requests', () => {
       (await app.deps.store.requests.findById(requestId))!.status;
 
     it('frees their spot if they were not in the group chat yet', async () => {
-      const [sam, alex] = await hoopers(6);
+      const people = await hoopers(6);
       const requestId = idOf(await hoopRequest(2));
       await app.worker.runUntilIdle();
+      // Two people from wave 1; which five are in it depends on random ids.
+      const [sam, alex] = people.filter((p) => invited().includes(p.phone));
       await respondToInvite(app.deps, sam!, requestId, true);
       await app.worker.runUntilIdle();
       // Alex says yes, then opts out before being added to the chat.

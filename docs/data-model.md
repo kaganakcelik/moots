@@ -11,6 +11,12 @@ Postgres, hosted on Supabase in production. The schema is defined in `src/adapte
 
 Never change the database by hand. A change that is not in `drizzle/` will be missing from every other environment.
 
+### Row-level security on every table
+
+Supabase serves every table in the `public` schema through its Data API, which anyone with the project's publishable key can call. moots never uses that API, so every table has row-level security turned on with no policies (`drizzle/0005_enable_row_level_security.sql`): through the API, every table looks empty. The server is unaffected because it connects as the tables' owner, which RLS does not apply to.
+
+**A new table needs the same line** in its migration (`ALTER TABLE "name" ENABLE ROW LEVEL SECURITY;`). `tests/integration/security.test.ts` fails if any table is missing it.
+
 ## Tables
 
 ### `users`

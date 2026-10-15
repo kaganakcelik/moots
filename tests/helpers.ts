@@ -60,6 +60,8 @@ export async function createTestApp() {
     clock,
     agent,
     worker,
+    /** The raw database, for tests about the schema itself. */
+    db: handle.db,
     close: () => handle.close(),
 
     /** Delivers a text from `phone` and runs everything it triggers. */
