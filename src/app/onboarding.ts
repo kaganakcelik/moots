@@ -16,6 +16,7 @@ import { parseUtEmail } from '../domain/utEmail.js';
 import * as copy from './copy.js';
 import type { Deps } from './deps.js';
 import { sendText } from './outbox.js';
+import { releaseSpotsOnOptOut } from './requests.js';
 
 /** Only the hash of a link token is ever stored. */
 function hashToken(token: string): string {
@@ -208,7 +209,10 @@ export async function updateProfile(
 
 /** Stops all texts to this user. Their data is kept so they can come back. */
 export async function optOut(deps: Deps, user: User): Promise<User> {
-  return deps.store.users.update(user.id, { optedOutAt: deps.clock.now() });
+  const updated = await deps.store.users.update(user.id, { optedOutAt: deps.clock.now() });
+  // A yes they gave but never took up in a group chat goes back to the game.
+  await releaseSpotsOnOptOut(deps, updated);
+  return updated;
 }
 
 export async function optBackIn(deps: Deps, user: User): Promise<User> {

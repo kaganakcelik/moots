@@ -73,6 +73,28 @@ describe('what the AI is shown about closed invites', () => {
     );
   });
 
+  it('shows the requester who is in and whether the group chat has started', async () => {
+    const result = await createRequest(app.deps, kagan, {
+      activity: 'basketball',
+      spots: 2,
+      startsAt: TONIGHT,
+      location: 'greg',
+    });
+    if (!result.ok) throw new Error(result.reason);
+    await app.worker.runUntilIdle();
+    const mine = async () =>
+      ((await buildState(app.deps, kagan)).my_open_requests as Record<string, unknown>[])[0];
+
+    expect(await mine()).toMatchObject({ who_is_in: [], group_chat_started: false });
+    await respondToInvite(app.deps, sam, result.requestId, true);
+    await app.worker.runUntilIdle();
+    expect(await mine()).toMatchObject({
+      people_in_so_far: 1,
+      who_is_in: ['Sam'],
+      group_chat_started: true,
+    });
+  });
+
   it('leaves out invites the person answered, and ones from over a day ago', async () => {
     const requestId = await kaganAsks();
     await respondToInvite(app.deps, taylor, requestId, false);

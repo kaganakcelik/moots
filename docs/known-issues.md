@@ -6,11 +6,11 @@ What is risky, unconfirmed or deliberately limited in the current build. Delete 
 
 | Area               | State                                                                                                                                                                     | To close it                                                                                           |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| **Claude agent**   | Verified on 2026-10-14: the sample set (`npm run eval`) passes 24 of 24 on `claude-haiku-5-5`. Stress-tested in the simulator on 2026-10-13; see the open problems below. | Use `npm run sim` for a full onboarding and request, and add an eval case for anything it gets wrong. |
+| **Claude agent**   | Verified on 2026-10-14: the sample set (`npm run eval`) passes 25 of 25 on `claude-haiku-5-5`. Stress-tested in the simulator on 2026-10-13; see the open problems below. | Use `npm run sim` for a full onboarding and request, and add an eval case for anything it gets wrong. |
 | **Photon**         | Written from Photon's docs and SDK types (2026-10-14). Not yet run against the account. Group chats can't be tested on the free plan.                                     | Work through "To confirm" in [photon.md](photon.md#to-confirm).                                       |
 | **Resend**         | Written from the public API.                                                                                                                                              | Send one real verification email.                                                                     |
 | **Supabase**       | The same SQL runs in tests on PGlite, but not yet against Supabase.                                                                                                       | Run `npm run db:migrate` against a project and start the server.                                      |
-| **Prompt quality** | One round of tuning against the real model. 24 cases is a small sample.                                                                                                   | Add cases from real conversations as they come in.                                                    |
+| **Prompt quality** | One round of tuning against the real model. 25 cases is a small sample.                                                                                                   | Add cases from real conversations as they come in.                                                    |
 
 ## Product risks
 
@@ -81,6 +81,14 @@ iMessage can send from a phone number or an Apple ID email. moots keys users by 
 ### The "asked everyone" heads-up replaces a pending nudge
 
 Any text moots sends cancels the nudge waiting on an earlier one, so a requester never gets two nudges. The one-time "asked everyone who's around" text does this too: if moots had just asked the requester a question, that question is no longer nudged.
+
+### Someone in a group chat who texts STOP keeps their spot
+
+A yes followed by STOP frees the spot if they were not in the group chat yet (the game reopens if it had filled). Someone already in the chat keeps their spot, since STOP means "stop texting me", not "I'm out", and moots cannot take anyone out of a chat yet. Letting people drop out of a game they joined is still to be built.
+
+### Private homes as a location
+
+A requester can name their own place ("at my place"). Invites then read "Alex needs 2 for watching the cowboys game at my place", which is the wrong perspective for the reader, and it sends strangers to a private home. Whether moots should allow that, or steer toward public places, is an open product question.
 
 ### Quiet-hours math ignores daylight saving changes
 

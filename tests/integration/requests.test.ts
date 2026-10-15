@@ -6,6 +6,7 @@ import {
   respondToInvite,
   syncGroup,
 } from '../../src/app/requests.js';
+import { optOut } from '../../src/app/onboarding.js';
 import type { User } from '../../src/domain/types.js';
 import { createTestApp, HOUR, MINUTE, START, type TestApp } from '../helpers.js';
 
@@ -462,6 +463,87 @@ describe('requests', () => {
   it('reports no hold during the day', async () => {
     await hoopers(1);
     expect(await hoopRequest(1)).toMatchObject({ ok: true, invitesHeldUntil: null });
+  });
+
+  describe('someone who said yes and then opts out', () => {
+    const statusOf = async (requestId: string) =>
+      (await app.deps.store.requests.findById(requestId))!.status;
+
+    it('frees their spot if they were not in the group chat yet', async () => {
+      const [sam, alex] = await hoopers(6);
+      const requestId = idOf(await hoopRequest(2));
+      await app.worker.runUntilIdle();
+      await respondToInvite(app.deps, sam!, requestId, true);
+      await app.worker.runUntilIdle();
+      // Alex says yes, then opts out before being added to the chat.
+      await respondToInvite(app.deps, alex!, requestId, true);
+      await optOut(app.deps, alex!);
+      await app.worker.runUntilIdle();
+
+      expect(await statusOf(requestId)).toBe('open');
+      expect((await app.deps.store.invites.find(requestId, alex!.id))!.status).toBe('declined');
+      expect(app.messaging.groups[0]!.to).toEqual([kagan.phone, sam!.phone]);
+    });
+
+    it('reopens a filled game, invites again, and sends one check-in', async () => {
+      const people = await hoopers(7);
+      const requestId = idOf(await hoopRequest(1));
+      await app.worker.runUntilIdle();
+      const wave1 = invited();
+      const [first, second] = people.filter((p) => wave1.includes(p.phone));
+
+      // The only spot fills, then that person opts out before the chat is made.
+      await respondToInvite(app.deps, first!, requestId, true);
+      expect(await statusOf(requestId)).toBe('filled');
+      await optOut(app.deps, first!);
+      await app.worker.runUntilIdle();
+      expect(await statusOf(requestId)).toBe('open');
+      expect(app.messaging.groups).toHaveLength(0);
+
+      // Invites resume: the two people not in wave 1 are asked now.
+      const others = people.filter((p) => !wave1.includes(p.phone));
+      for (const person of others) {
+        expect(app.messaging.lastTextTo(person.phone)).toContain('you in?');
+      }
+
+      // Someone closed out by the fill can still take the spot.
+      expect(await respondToInvite(app.deps, second!, requestId, true)).toMatchObject({
+        outcome: 'accepted',
+      });
+      await app.worker.runUntilIdle();
+      expect(await statusOf(requestId)).toBe('filled');
+      expect(app.messaging.groups[0]!.to).toEqual([kagan.phone, second!.phone]);
+
+      await app.advance(6 * HOUR + MINUTE);
+      const checkins = app.messaging
+        .textsTo(kagan.phone)
+        .filter((t) => t.includes('end up happening'));
+      expect(checkins).toHaveLength(1);
+    });
+
+    it('keeps the spot of someone already in the group chat', async () => {
+      const [sam] = await hoopers(3);
+      const requestId = idOf(await hoopRequest(1));
+      await app.worker.runUntilIdle();
+      await respondToInvite(app.deps, sam!, requestId, true);
+      await app.worker.runUntilIdle();
+      await app.text(sam!.phone, 'STOP');
+
+      expect(await statusOf(requestId)).toBe('filled');
+      expect((await app.deps.store.invites.find(requestId, sam!.id))!.status).toBe('accepted');
+    });
+
+    it('leaves a game that has already started alone', async () => {
+      const [sam] = await hoopers(3);
+      const requestId = idOf(await hoopRequest(1));
+      await app.worker.runUntilIdle();
+      await respondToInvite(app.deps, sam!, requestId, true);
+      app.clock.advance(4 * HOUR + MINUTE);
+      await optOut(app.deps, sam!);
+
+      expect(await statusOf(requestId)).toBe('filled');
+      expect((await app.deps.store.invites.find(requestId, sam!.id))!.status).toBe('accepted');
+    });
   });
 
   it('tells people who said yes when the requester cancels', async () => {

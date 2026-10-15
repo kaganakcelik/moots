@@ -198,6 +198,14 @@ function requestStore(db: Db): RequestStore {
         .returning({ id: requests.id });
       return rows.length > 0;
     },
+    async reopen(id) {
+      const rows = await db
+        .update(requests)
+        .set({ status: 'open', closedAt: null })
+        .where(and(eq(requests.id, id), eq(requests.status, 'filled')))
+        .returning({ id: requests.id });
+      return rows.length > 0;
+    },
     async setGroupChat(id, groupChatId, linePhone) {
       await db
         .update(requests)
@@ -261,6 +269,23 @@ function inviteStore(db: Db): InviteStore {
         )
         .orderBy(desc(invites.sentAt));
       return rows satisfies { invite: Invite; request: MeetupRequest }[];
+    },
+
+    async listAcceptedForUser(userId) {
+      const rows = await db
+        .select({ invite: invites, request: requests, requesterFirstName: users.firstName })
+        .from(invites)
+        .innerJoin(requests, eq(invites.requestId, requests.id))
+        .innerJoin(users, eq(requests.requesterId, users.id))
+        .where(and(eq(invites.userId, userId), eq(invites.status, 'accepted')));
+      return rows satisfies { invite: Invite; request: MeetupRequest }[];
+    },
+
+    async reopenMissed(requestId) {
+      await db
+        .update(invites)
+        .set({ status: 'sent' })
+        .where(and(eq(invites.requestId, requestId), eq(invites.status, 'missed')));
     },
 
     find: async (requestId, userId) =>

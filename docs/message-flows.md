@@ -53,6 +53,7 @@ University mail systems open every link in incoming email to scan it. If opening
 Variations:
 
 - **A yes after it filled.** "that one already filled, i'll hit you up next time."
+- **Someone who said yes texts STOP before joining the chat.** Their spot is freed and moots keeps inviting. If the game had already filled, it reopens: people closed out by the fill can answer again, and the check-in waits for the next close. Someone already in the chat keeps their spot.
 - **A late yes while spots are open.** Accepted, however long after the invite, until the start time.
 - **Everyone who can be asked has been.** Kagan gets one heads-up: "asked everyone who's around for hoops, 1 in so far. i'll keep looking till 7pm tonight." moots looks again every hour, since people sign up and daily invite limits reset.
 - **Start time reached with some spots filled.** The request closes as `partial`. The group chat already exists, so nothing is sent. A smaller game beats none.

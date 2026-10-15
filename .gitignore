@@ -6,3 +6,6 @@ dist
 .data
 *.log
 .DS_Store
+
+# Claude Code worktrees: separate copies of the repo, each with its own .env
+.claude/worktrees/

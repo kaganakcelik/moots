@@ -33,9 +33,16 @@ export async function buildState(deps: Deps, user: User): Promise<Record<string,
   const myRequests = await Promise.all(
     openRequests.map(async (request) => {
       const invites = await store.invites.listForRequest(request.id);
+      const accepted = invites.filter((i) => i.status === 'accepted');
+      const names = await Promise.all(
+        accepted.map(async (i) => (await store.users.findById(i.userId))?.firstName ?? 'someone'),
+      );
       return {
         ...summarizeRequest(deps, request),
-        people_in_so_far: invites.filter((i) => i.status === 'accepted').length,
+        people_in_so_far: accepted.length,
+        // First names only, as in invites. The requester sees them in the group chat anyway.
+        who_is_in: names,
+        group_chat_started: request.groupChatId !== null,
         people_asked: invites.length,
       };
     }),

@@ -417,9 +417,12 @@ export async function syncGroup(deps: Deps, requestId: string): Promise<void> {
   const userOf = async (id: string) => store.users.findById(id);
 
   if (!request.groupChatId) {
+    // Someone who texted STOP after saying yes is left out: joining shares
+    // their number, and they asked not to hear from moots.
     const joiners = (await Promise.all(accepted.map((i) => userOf(i.userId)))).filter(
-      (u): u is User => u !== null,
+      (u): u is User => u !== null && !u.optedOutAt,
     );
+    if (joiners.length === 0) return;
     const members = [requester, ...joiners];
     const chatId = await deps.messaging.createGroupChat(
       members.map((m) => m.phone),
@@ -452,7 +455,7 @@ export async function syncGroup(deps: Deps, requestId: string): Promise<void> {
 
   for (const invite of accepted.filter((i) => !i.addedToGroupAt)) {
     const joiner = await userOf(invite.userId);
-    if (!joiner) continue;
+    if (!joiner || joiner.optedOutAt) continue;
     await deps.messaging.addToGroupChat(request.groupChatId, joiner.phone, line);
     await store.invites.markAddedToGroup(requestId, joiner.id, deps.clock.now());
     inChat.add(joiner.phone);
@@ -470,6 +473,38 @@ export async function syncGroup(deps: Deps, requestId: string): Promise<void> {
       [...inChat],
       line,
     );
+  }
+}
+
+/**
+ * Frees the spots of someone who opted out after saying yes, so the game can
+ * still fill. Called from `optOut`.
+ *
+ * Only spots they had not yet taken up in the group chat are freed: someone
+ * already in the chat may still come, since STOP means "stop texting me", not
+ * "I'm out". A request that had filled reopens and invites resume; one that
+ * has started is left alone.
+ */
+export async function releaseSpotsOnOptOut(deps: Deps, user: User): Promise<void> {
+  const { store } = deps;
+  const now = deps.clock.now();
+
+  for (const { invite, request } of await store.invites.listAcceptedForUser(user.id)) {
+    if (invite.addedToGroupAt) continue;
+    if (request.startsAt.getTime() <= now.getTime()) continue;
+    if (request.status !== 'open' && request.status !== 'filled') continue;
+
+    await store.invites.setStatus(request.id, user.id, 'declined', now);
+    if (request.status !== 'filled' || !(await store.requests.reopen(request.id))) continue;
+
+    // Back to looking: people closed out by the fill can answer again, the
+    // check-in waits for the next close, and invites resume. The close at
+    // the start time was scheduled when the request was made and still stands.
+    await store.invites.reopenMissed(request.id);
+    await store.jobs.cancel(JOB_KINDS.checkin, requestLock(request.id), now);
+    const nextWave =
+      Math.max(...(await store.invites.listForRequest(request.id)).map((i) => i.wave)) + 1;
+    await enqueueForRequest(deps, JOB_KINDS.wave, { requestId: request.id, wave: nextWave }, now);
   }
 }
 

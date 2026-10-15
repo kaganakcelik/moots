@@ -127,6 +127,11 @@ export interface RequestStore {
    */
   close(id: string, status: Exclude<RequestStatus, 'open'>, at: Date): Promise<boolean>;
   setGroupChat(id: string, groupChatId: string, linePhone: string | null): Promise<void>;
+  /**
+   * Moves a filled request back to `open`, for when a spot frees up before it
+   * starts. Returns false if it was not filled.
+   */
+  reopen(id: string): Promise<boolean>;
 }
 
 export interface InviteWithRequest {
@@ -150,6 +155,10 @@ export interface InviteStore {
    * the other person's request filled, started or was called off. Newest first.
    */
   listRecentlyClosedForUser(userId: string, since: Date): Promise<InviteWithRequest[]>;
+  /** Every request this user said yes to, with its current state. */
+  listAcceptedForUser(userId: string): Promise<InviteWithRequest[]>;
+  /** Makes invites that were closed by a fill answerable again, after the request reopens. */
+  reopenMissed(requestId: string): Promise<void>;
   find(requestId: string, userId: string): Promise<Invite | null>;
   /**
    * People who could still be invited to this request: onboarded, not opted

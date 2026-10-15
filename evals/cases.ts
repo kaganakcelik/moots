@@ -103,6 +103,23 @@ const invitedThenFilled = async (app: TestApp) => {
   return user;
 };
 
+/** A requester whose game has one yes, so its group chat already exists. */
+const requesterWithOneIn = async (app: TestApp) => {
+  const user = await app.onboardedUser('Kagan', ['basketball']);
+  const sam = await app.onboardedUser('Sam', ['basketball']);
+  await app.onboardedUser('Alex', ['basketball']);
+  const result = await createRequest(app.deps, user, {
+    activity: 'basketball',
+    spots: 3,
+    startsAt: TONIGHT_7PM,
+    location: 'greg',
+  });
+  await app.worker.runUntilIdle();
+  if (result.ok) await respondToInvite(app.deps, sam, result.requestId, true);
+  await app.worker.runUntilIdle();
+  return user;
+};
+
 // --- checks ---------------------------------------------------------------
 
 const called = (o: Outcome, name: string) => o.calls.find((c) => c.name === name);
@@ -322,6 +339,20 @@ export const CASES: EvalCase[] = [
         ? []
         : ['reply does not say the game already filled'],
     ),
+  },
+  {
+    name: "answers who's coming from the game's state, knowing the chat started",
+    setup: requesterWithOneIn,
+    text: 'whos coming so far',
+    check: all(mustNotCall('create_request', 'cancel_request'), (o) => {
+      const reply = o.messages.join(' ');
+      const problems: string[] = [];
+      if (!/sam/i.test(reply)) problems.push('reply does not name sam');
+      if (/(when|once) the group chat (starts|is up|comes)|let you know when/i.test(reply)) {
+        problems.push('reply talks as if the group chat has not started');
+      }
+      return problems;
+    }),
   },
   {
     name: 'answers a question about an invite without accepting it',
