@@ -8,7 +8,7 @@
 import type { FakeEmail } from '../adapters/fakes/index.js';
 import type { Deps } from '../app/deps.js';
 import { conversationLock, JOB_KINDS } from '../app/jobs.js';
-import { confirmVerification, setInterests, setName, submitEmail } from '../app/onboarding.js';
+import { confirmVerification, setInterests, submitEmail } from '../app/onboarding.js';
 import type { ActivityId } from '../domain/activities.js';
 import type { User } from '../domain/types.js';
 
@@ -33,7 +33,12 @@ export async function seedOnboardedUser(
   };
 
   const { user } = await store.users.findOrCreateByPhone(seed.phone, clock.now());
-  await setName(deps, user, seed.firstName);
+  // Seeded names are ours, not typed by a user, so they skip the content check
+  // (which would otherwise make an AI call per seeded person).
+  await store.users.update(user.id, {
+    firstName: seed.firstName,
+    onboardingStep: 'awaiting_email',
+  });
 
   const submitted = await submitEmail(deps, await reload(user.id), seed.email);
   if (!submitted.ok) throw new Error(`seed email rejected: ${submitted.reason}`);

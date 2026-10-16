@@ -15,6 +15,7 @@ import type { User } from '../domain/types.js';
 import { parseUtEmail } from '../domain/utEmail.js';
 import * as copy from './copy.js';
 import type { Deps } from './deps.js';
+import { screenForOthers } from './moderation.js';
 import { sendText } from './outbox.js';
 import { releaseSpotsOnOptOut } from './requests.js';
 
@@ -31,12 +32,37 @@ function cleanFirstName(raw: string): string | null {
   return letters.charAt(0).toUpperCase() + letters.slice(1);
 }
 
-export type SetNameResult = { ok: true; firstName: string } | { ok: false; reason: 'invalid_name' };
+export type SetNameResult =
+  | { ok: true; firstName: string }
+  /**
+   * invalid_name: no usable name in what they wrote. not_allowed: it cannot be
+   * shown to other students. check_unavailable: the content check could not
+   * run; nothing was saved and they can try again shortly.
+   */
+  | { ok: false; reason: 'invalid_name' | 'not_allowed' | 'check_unavailable' };
+
+/**
+ * Checks a first name before it is saved: it appears in every invite this
+ * person sends, so other students will read it.
+ */
+async function screenName(
+  deps: Deps,
+  user: User,
+  rawName: string,
+): Promise<null | 'not_allowed' | 'check_unavailable'> {
+  // The name as typed, not as tidied: tidying drops digits and symbols, which
+  // would turn a dodge like "f4ggot" into something the word check misses.
+  const asTyped = rawName.trim().slice(0, 60);
+  const screened = await screenForOthers(deps, user, [{ field: 'first_name', value: asTyped }]);
+  return screened.ok ? null : screened.reason;
+}
 
 /** Saves the user's first name. This is the moment a bare record becomes a profile. */
 export async function setName(deps: Deps, user: User, rawName: string): Promise<SetNameResult> {
   const firstName = cleanFirstName(rawName);
   if (!firstName) return { ok: false, reason: 'invalid_name' };
+  const problem = await screenName(deps, user, rawName);
+  if (problem) return { ok: false, reason: problem };
   await deps.store.users.update(user.id, {
     firstName,
     ...(user.onboardingStep === 'awaiting_name' ? { onboardingStep: 'awaiting_email' } : {}),
@@ -193,11 +219,15 @@ export async function updateProfile(
   deps: Deps,
   user: User,
   patch: { firstName?: string; skillLevel?: string; homeArea?: string; availability?: string },
-): Promise<{ ok: true } | { ok: false; reason: 'invalid_name' }> {
+): Promise<
+  { ok: true } | { ok: false; reason: 'invalid_name' | 'not_allowed' | 'check_unavailable' }
+> {
   const changes: Parameters<Deps['store']['users']['update']>[1] = {};
   if (patch.firstName !== undefined) {
     const firstName = cleanFirstName(patch.firstName);
     if (!firstName) return { ok: false, reason: 'invalid_name' };
+    const problem = await screenName(deps, user, patch.firstName);
+    if (problem) return { ok: false, reason: problem };
     changes.firstName = firstName;
   }
   if (patch.skillLevel !== undefined) changes.skillLevel = patch.skillLevel.slice(0, 60);

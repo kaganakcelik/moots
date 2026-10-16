@@ -45,6 +45,7 @@ const handlers: Handlers = {
     if (Number.isNaN(startsAt.getTime())) return { ok: false, reason: 'invalid_starts_at' };
     return requests.createRequest(deps, user, {
       activity: input.activity,
+      customActivity: input.custom_activity ?? null,
       spots: input.people_needed,
       startsAt,
       location: input.location,

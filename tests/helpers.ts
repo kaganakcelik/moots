@@ -11,6 +11,7 @@ import {
   FakeClock,
   FakeEmail,
   FakeMessaging,
+  FakeModerator,
   ScriptedAgent,
   silentLogger,
 } from '../src/adapters/fakes/index.js';
@@ -33,6 +34,7 @@ export async function createTestApp() {
   await handle.migrate();
 
   const messaging = new FakeMessaging();
+  const moderator = new FakeModerator();
   const email = new FakeEmail();
   const clock = new FakeClock(START);
   // By default the "AI" echoes nothing; tests that exercise conversation set a script.
@@ -43,6 +45,7 @@ export async function createTestApp() {
     messaging,
     email,
     agent,
+    moderator,
     clock,
     log: silentLogger,
     settings: { ...DEFAULT_SETTINGS },
@@ -59,6 +62,7 @@ export async function createTestApp() {
     email,
     clock,
     agent,
+    moderator,
     worker,
     /** The raw database, for tests about the schema itself. */
     db: handle.db,

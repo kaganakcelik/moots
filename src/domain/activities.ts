@@ -54,6 +54,12 @@ export const ACTIVITIES = {
 
 export type ActivityId = keyof typeof ACTIVITIES;
 
+/**
+ * What a request is for: an activity from the list, or "other" for something
+ * that is not on it, named by the request's `customActivity` ("a jam session").
+ */
+export type RequestActivity = ActivityId | 'other';
+
 export const ACTIVITY_IDS = Object.keys(ACTIVITIES) as [ActivityId, ...ActivityId[]];
 
 /**
@@ -87,15 +93,21 @@ const EVENT_PHRASES: Partial<Record<ActivityId, (event: string) => string>> = {
 };
 
 /** True if requests for this activity can carry a specific event name. */
-export function takesEvent(id: ActivityId): boolean {
+export function takesEvent(id: RequestActivity): boolean {
   return id in EVENT_PHRASES;
 }
 
 /**
- * How a request's activity reads inside a text: the casual name, or the
- * specific event when there is one ("watching the texas vs ou game").
+ * How a request's activity reads inside a text: the casual name, the specific
+ * event when there is one ("watching the texas vs ou game"), or the name of an
+ * off-list activity ("a jam session").
  */
-export function activityPhrase(id: ActivityId, event: string | null): string {
+export function activityPhrase(
+  id: RequestActivity,
+  event: string | null,
+  customActivity: string | null = null,
+): string {
+  if (id === 'other') return customActivity ?? 'something';
   const phrase = EVENT_PHRASES[id];
   return event && phrase ? phrase(event.replace(/^the\s+/i, '')) : casualName(id);
 }

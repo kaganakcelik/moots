@@ -10,6 +10,7 @@ import { mkdirSync } from 'node:fs';
 import { serve } from '@hono/node-server';
 import pino from 'pino';
 import { AnthropicAgent } from './adapters/anthropic/agent.js';
+import { AnthropicModerator } from './adapters/anthropic/moderator.js';
 import { connectPglite, connectPostgres } from './adapters/db/client.js';
 import { createStore } from './adapters/db/store.js';
 import { FakeEmail, FakeMessaging, systemClock } from './adapters/fakes/index.js';
@@ -80,6 +81,7 @@ const deps: Deps = {
     log,
     apiKey: env.ANTHROPIC_API_KEY,
   }),
+  moderator: new AnthropicModerator({ model: env.AGENT_MODEL, apiKey: env.ANTHROPIC_API_KEY }),
   clock: systemClock,
   log,
   settings: DEFAULT_SETTINGS,

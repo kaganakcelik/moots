@@ -58,6 +58,9 @@ Variations:
 - **Everyone who can be asked has been.** Kagan gets one heads-up: "asked everyone who's around for hoops, 1 in so far. i'll keep looking till 7pm tonight." moots looks again every hour, since people sign up and daily invite limits reset.
 - **Start time reached with some spots filled.** The request closes as `partial`. The group chat already exists, so nothing is sent. A smaller game beats none.
 - **Start time reached with nobody in.** Kagan gets "no takers for hoops 7pm tonight, sorry. want me to try another time?"
+- **Something not on the list** ("need 2 for a jam session"). Filed as an off-list activity; people whose typed interests fit (guitar, jamming) are asked first, then everyone else with the "try it" invite. A yes saves it as their interest.
+- **A home as the place** ("my apartment", a dorm room). Nothing is filed; moots asks for a public or shared spot, like the rec or a dorm lounge.
+- **Something that can't go to other students** (innuendo, drugs, slurs, a hookup). Nothing is filed, moots asks them to put it differently, and the team gets a flag. See "What is checked" below.
 - **Few people listed the sport.** They get wave 1 to themselves. From wave 2 on, everyone else is asked whether they would try it (see below).
 - **Nobody listed the sport.** Wave 1 goes straight to everyone else, and the AI tells Kagan "nobody's listed pickleball yet, so i'm asking people who might be down to try it."
 - **Nobody to ask at all** (no other active users, or all at their daily limit). The request closes on the spot and the AI tells Kagan directly, without sending any invites.
@@ -89,6 +92,15 @@ Everyone else gets a different invite that says why:
 > "Kagan needs 2 for pickleball at whitaker, 7pm tonight. it's not on your list, but would you be down to try it? (if yes i'll put you in a group chat, so they'll see your number)"
 
 A yes to that invite adds the activity to their interests, so next time they are a direct match. Code does this in `respondToInvite`, even if the spot has filled by then. A no changes nothing. The rule is in `selectWave` (`src/domain/matching.ts`); the decision is [0008](decisions/0008-fallback-to-everyone-when-matches-run-short.md).
+
+### What is checked before anyone else sees it
+
+A requester's activity name (for off-list activities), location, game name and note, and every user's first name, end up in texts to strangers. Before they are saved, each goes through:
+
+1. **A word and place check in code**: slurs, explicit sexual terms (including dodges like "f4ggot"), and plain homes ("my place", "room 312", street addresses). It ignores ordinary words that merely contain rude ones (Cockrell, the name Dick).
+2. **A separate AI check** that judges meaning: innuendo, dating, drugs, private homes, and plans too vague to invite anyone to.
+
+A block means nothing is saved or sent, and a flag goes to the team, except for vague plans, which just get a follow-up question. If the AI check is briefly down, the request or name is held and the person is asked to send it again. See [decision 0010](decisions/0010-content-checks-and-off-list-activities.md).
 
 ### Limits on a requester
 

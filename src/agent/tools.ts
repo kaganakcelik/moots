@@ -40,9 +40,19 @@ export const TOOLS = {
   },
   create_request: {
     description:
-      'Start looking for people for something the user wants to do. Only call once you know the activity, how many OTHER people they want, when, and where; ask one short question for anything missing. Code then invites matching people and creates a group chat when spots fill. The result tells you how many people could be invited; if it is 0, tell the user honestly that nobody else is around for that yet.',
+      'Start looking for people for something the user wants to do. Only call once you know the activity, how many OTHER people they want, when, and where (a public or shared place); ask one short question for anything missing. Code checks what they typed before anyone sees it, then invites people and starts a group chat at the first yes. The result tells you how many people could be invited, or why nothing was filed.',
     input: z.object({
-      activity,
+      activity: z
+        .enum([...ACTIVITY_IDS, 'other'])
+        .describe(
+          'From the list, or "other" only for a specific activity that is not on it under any name.',
+        ),
+      custom_activity: z
+        .string()
+        .optional()
+        .describe(
+          'Required when activity is "other": what it is, as a short phrase that reads after "needs 2 for", e.g. "a jam session", "a pottery class". Leave out otherwise.',
+        ),
       people_needed: z
         .number()
         .int()

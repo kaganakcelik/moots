@@ -43,6 +43,13 @@
       "when": 1792098825245,
       "tag": "0005_enable_row_level_security",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1792132018207,
+      "tag": "0006_off_list_activities",
+      "breakpoints": true
     }
   ]
 }

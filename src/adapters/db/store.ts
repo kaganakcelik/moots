@@ -100,6 +100,16 @@ function userStore(db: Db): UserStore {
         }
       });
     },
+
+    async listOtherInterestLabels(limit) {
+      const rows = await db
+        .select({ label: userOtherInterests.label, n: count() })
+        .from(userOtherInterests)
+        .groupBy(userOtherInterests.label)
+        .orderBy(desc(count()))
+        .limit(limit);
+      return rows.map((r) => r.label);
+    },
   };
 }
 
@@ -317,14 +327,10 @@ function inviteStore(db: Db): InviteStore {
         .from(invites)
         .where(eq(invites.requestId, requestId));
 
-      // Everyone who could be asked, with whether they listed this activity.
+      // Everyone who could be asked.
       const eligible = await db
-        .select({ userId: users.id, interest: userInterests.activity })
+        .select({ userId: users.id })
         .from(users)
-        .leftJoin(
-          userInterests,
-          and(eq(userInterests.userId, users.id), eq(userInterests.activity, request.activity)),
-        )
         .where(
           and(
             eq(users.onboardingStep, 'active'),
@@ -332,8 +338,22 @@ function inviteStore(db: Db): InviteStore {
             ne(users.id, request.requesterId),
           ),
         );
+      // Who counts as a match: people who listed the activity or, for an
+      // off-list one, people whose typed interests were judged to fit it.
+      const matchRows =
+        request.activity === 'other'
+          ? request.interestLabels.length === 0
+            ? []
+            : await db
+                .select({ userId: userOtherInterests.userId })
+                .from(userOtherInterests)
+                .where(inArray(userOtherInterests.label, request.interestLabels))
+          : await db
+              .select({ userId: userInterests.userId })
+              .from(userInterests)
+              .where(eq(userInterests.activity, request.activity));
       const invited = new Set((await alreadyInvited).map((r) => r.userId));
-      const matches = new Set(eligible.filter((r) => r.interest !== null).map((r) => r.userId));
+      const matches = new Set(matchRows.map((r) => r.userId));
       const ids = eligible.map((r) => r.userId).filter((id) => !invited.has(id));
       if (ids.length === 0) return [];
 

@@ -70,16 +70,18 @@ This table is the agent's conversation history, the audit trail, and the source 
 
 One row per "I need people for X".
 
-| Column                  | Notes                                                                                                                                       |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `spots`                 | How many other people the requester wants                                                                                                   |
-| `starts_at`, `location` |                                                                                                                                             |
-| `event`                 | A specific game, for watching sports only ("texas vs ou game"). Written into texts: "watching the texas vs ou game". At most 40 characters. |
-| `note`                  | Other specifics for invitees ("tailgating first"), quoted in invites and the group intro as the requester's words. At most 80 characters.   |
-| `status`                | `open`, `filled`, `partial` (some spots), `unfilled` (nobody) or `cancelled`                                                                |
-| `expires_at`            | When moots stops looking: the start time, but at least 20 minutes after creation                                                            |
-| `group_chat_id`         | Photon's chat id, once the group exists (`simulated:…` on the free plan, where groups are simulated)                                        |
-| `group_line_phone`      | The line the group chat was created on (the requester's). Sends into the chat must name it.                                                 |
+| Column                        | Notes                                                                                                                                       |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `spots`                       | How many other people the requester wants                                                                                                   |
+| `starts_at`, `location`       |                                                                                                                                             |
+| `activity`, `custom_activity` | An activity from the list, or `other` for an off-list one, named by `custom_activity` ("a jam session").                                    |
+| `interest_labels`             | For an off-list activity: the typed interests the content check judged to fit it. People with those are asked first.                        |
+| `event`                       | A specific game, for watching sports only ("texas vs ou game"). Written into texts: "watching the texas vs ou game". At most 40 characters. |
+| `note`                        | Other specifics for invitees ("tailgating first"), quoted in invites and the group intro as the requester's words. At most 80 characters.   |
+| `status`                      | `open`, `filled`, `partial` (some spots), `unfilled` (nobody) or `cancelled`                                                                |
+| `expires_at`                  | When moots stops looking: the start time, but at least 20 minutes after creation                                                            |
+| `group_chat_id`               | Photon's chat id, once the group exists (`simulated:…` on the free plan, where groups are simulated)                                        |
+| `group_line_phone`            | The line the group chat was created on (the requester's). Sends into the chat must name it.                                                 |
 
 `event` and `note` are cleaned by `cleanRequestText` (`src/domain/requestText.ts`) before saving: one line, no links, phone numbers or email addresses.
 

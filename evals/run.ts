@@ -14,6 +14,7 @@
  * Pass a word to run only the cases whose name contains it: `npm run eval invite`.
  */
 import { AnthropicAgent } from '../src/adapters/anthropic/agent.js';
+import { AnthropicModerator } from '../src/adapters/anthropic/moderator.js';
 import { silentLogger } from '../src/adapters/fakes/index.js';
 import { buildTurn } from '../src/app/agentContext.js';
 import { createToolExecutor } from '../src/app/tools.js';
@@ -32,6 +33,12 @@ const agent = new AnthropicAgent({
   apiKey: process.env.ANTHROPIC_API_KEY || undefined,
 });
 
+// The real content check, so cases exercise both AIs together.
+const moderator = new AnthropicModerator({
+  model,
+  apiKey: process.env.ANTHROPIC_API_KEY || undefined,
+});
+
 console.log(`Running ${cases.length} cases against ${model}\n`);
 
 let passed = 0;
@@ -40,6 +47,8 @@ for (const evalCase of cases) {
   let problems: string[];
   try {
     const user = await evalCase.setup(app);
+    // Set after setup so seeded users and requests do not spend real checks.
+    app.deps.moderator = moderator;
     await app.deps.store.messages.insert({
       userId: user.id,
       direction: 'inbound',

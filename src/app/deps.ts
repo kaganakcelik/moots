@@ -7,7 +7,7 @@
  * against fakes and an in-process database in tests.
  */
 import type { Settings } from '../config/constants.js';
-import type { Agent, Clock, EmailSender, Logger, Messaging } from '../ports/services.js';
+import type { Agent, Clock, EmailSender, Logger, Messaging, Moderator } from '../ports/services.js';
 import type { Store } from '../ports/store.js';
 
 export interface Deps {
@@ -15,6 +15,8 @@ export interface Deps {
   messaging: Messaging;
   email: EmailSender;
   agent: Agent;
+  /** Checks user-typed text before other users see it. */
+  moderator: Moderator;
   clock: Clock;
   log: Logger;
   settings: Settings;

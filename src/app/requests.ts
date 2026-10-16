@@ -11,7 +11,7 @@
  * once. The AI can start and cancel a request and record an invite answer;
  * who is invited, how many at a time and who gets a spot are decided here.
  */
-import { activityPhrase, takesEvent, type ActivityId } from '../domain/activities.js';
+import { activityPhrase, takesEvent, type RequestActivity } from '../domain/activities.js';
 import { requestExpiry, selectWave } from '../domain/matching.js';
 import { cleanRequestText } from '../domain/requestText.js';
 import { deferPastQuietHours, describeWhen, isQuietTime, type QuietHours } from '../domain/time.js';
@@ -19,6 +19,7 @@ import type { MeetupRequest, User } from '../domain/types.js';
 import * as copy from './copy.js';
 import type { Deps } from './deps.js';
 import { JOB_KINDS, requestLock } from './jobs.js';
+import { screenForOthers } from './moderation.js';
 import { sendText } from './outbox.js';
 
 const DAY_MS = 24 * 60 * 60_000;
@@ -50,8 +51,15 @@ function whenText(deps: Deps, request: MeetupRequest): string {
   return describeWhen(request.startsAt, deps.clock.now(), deps.settings.timeZone);
 }
 
+/** Longest name for an off-list activity ("a jam session"). */
+const CUSTOM_ACTIVITY_MAX_CHARS = 40;
+/** How many typed interests the content check is shown when matching an off-list activity. */
+const INTEREST_LABELS_OFFERED = 300;
+
 export interface NewRequestInput {
-  activity: ActivityId;
+  activity: RequestActivity;
+  /** Required for activity "other": what it is, as invites should say it ("a jam session"). */
+  customActivity?: string | null;
   spots: number;
   startsAt: Date;
   location: string;
@@ -89,9 +97,19 @@ export type CreateRequestResult =
         /** They already have this going: same activity, starting within half an hour. See `existing`. */
         | 'duplicate_request'
         /** It is quiet hours and the event starts before invites could go out. */
-        | 'starts_before_quiet_hours_end';
+        | 'starts_before_quiet_hours_end'
+        /** Activity "other" with no name for what it is. */
+        | 'missing_custom_activity'
+        /** Something they typed cannot be sent to other students. See `field` and `problem`. */
+        | 'not_allowed'
+        /** The content check could not run. Nothing was filed; they can try again shortly. */
+        | 'check_unavailable';
       /** For duplicate_request: the request they already have, as the AI sees requests. */
       existing?: ReturnType<typeof summarizeRequest> & { status: string };
+      /** For not_allowed: activity, location, event or note. */
+      field?: string;
+      /** For not_allowed: inappropriate, private_place or not_an_activity. */
+      problem?: 'inappropriate' | 'private_place' | 'not_an_activity';
     };
 
 /**
@@ -119,6 +137,15 @@ export async function createRequest(
   if (input.startsAt.getTime() > now.getTime() + settings.requestMaxAheadMs) {
     return { ok: false, reason: 'too_far_ahead' };
   }
+  const isOther = input.activity === 'other';
+  const customActivity = isOther
+    ? cleanRequestText(input.customActivity, CUSTOM_ACTIVITY_MAX_CHARS)
+    : null;
+  if (isOther && !customActivity) return { ok: false, reason: 'missing_custom_activity' };
+  const sameThing = (r: { activity: RequestActivity; customActivity: string | null }) =>
+    r.activity === input.activity &&
+    (!isOther || r.customActivity?.toLowerCase() === customActivity?.toLowerCase());
+
   // The same request filed twice (a double text, or the AI misreading a
   // follow-up) would invite the same people twice and use up their daily limit.
   const window = settings.duplicateRequestWindowMs;
@@ -128,7 +155,7 @@ export async function createRequest(
       new Date(input.startsAt.getTime() - window),
       new Date(input.startsAt.getTime() + window),
     )
-  ).find((r) => r.activity === input.activity);
+  ).find(sameThing);
   if (repeat) {
     return {
       ok: false,
@@ -157,16 +184,40 @@ export async function createRequest(
   }
   const invitesHeldUntil = held ? describeWhen(invitesStart, now, settings.timeZone) : null;
 
+  // Everything they typed goes to strangers in invites and the group intro,
+  // so it is checked before anything is saved or sent.
+  const location = input.location.trim().slice(0, 80);
+  const event = takesEvent(input.activity)
+    ? cleanRequestText(input.event, settings.requestEventMaxChars)
+    : null;
+  const note = cleanRequestText(input.note, settings.requestNoteMaxChars);
+  const screened = await screenForOthers(
+    deps,
+    user,
+    [
+      ...(customActivity ? [{ field: 'activity', value: customActivity }] : []),
+      { field: 'location', value: location },
+      ...(event ? [{ field: 'event', value: event }] : []),
+      ...(note ? [{ field: 'note', value: note }] : []),
+    ],
+    isOther ? await store.users.listOtherInterestLabels(INTEREST_LABELS_OFFERED) : [],
+  );
+  if (!screened.ok) {
+    return screened.reason === 'not_allowed'
+      ? { ok: false, reason: 'not_allowed', field: screened.field, problem: screened.problem }
+      : { ok: false, reason: 'check_unavailable' };
+  }
+
   const request = await store.requests.create({
     requesterId: user.id,
     activity: input.activity,
+    customActivity,
+    interestLabels: isOther ? screened.matchingInterests : [],
     spots: input.spots,
     startsAt: input.startsAt,
-    location: input.location.trim().slice(0, 80),
-    event: takesEvent(input.activity)
-      ? cleanRequestText(input.event, settings.requestEventMaxChars)
-      : null,
-    note: cleanRequestText(input.note, settings.requestNoteMaxChars),
+    location,
+    event,
+    note,
     expiresAt,
     createdAt: now,
   });
@@ -252,7 +303,7 @@ export async function sendWave(deps: Deps, requestId: string, wave: number): Pro
         deps,
         requester,
         copy.allAsked(
-          activityPhrase(request.activity, request.event),
+          activityPhrase(request.activity, request.event, request.customActivity),
           taken,
           whenText(deps, request),
         ),
@@ -269,7 +320,7 @@ export async function sendWave(deps: Deps, requestId: string, wave: number): Pro
   const requester = await store.users.findById(request.requesterId);
   const details = {
     requesterFirstName: requester?.firstName ?? 'someone',
-    what: activityPhrase(request.activity, request.event),
+    what: activityPhrase(request.activity, request.event, request.customActivity),
     spots: request.spots,
     when: whenText(deps, request),
     location: request.location,
@@ -378,6 +429,17 @@ async function addInterest(deps: Deps, user: User, requestId: string): Promise<v
   const request = await deps.store.requests.findById(requestId);
   if (!request) return;
   const interests = await deps.store.users.getInterests(user.id);
+  if (request.activity === 'other') {
+    // An off-list activity is kept as a typed interest, so the next request
+    // for something like it finds them first.
+    const label = request.customActivity;
+    if (!label || interests.other.includes(label)) return;
+    await deps.store.users.setInterests(user.id, {
+      ...interests,
+      other: [...interests.other, label],
+    });
+    return;
+  }
   if (interests.activities.includes(request.activity)) return;
   await deps.store.users.setInterests(user.id, {
     ...interests,
@@ -407,7 +469,10 @@ export async function settleRequest(deps: Deps, requestId: string): Promise<void
   await sendText(
     deps,
     requester,
-    copy.unfilled(activityPhrase(request.activity, request.event), whenText(deps, request)),
+    copy.unfilled(
+      activityPhrase(request.activity, request.event, request.customActivity),
+      whenText(deps, request),
+    ),
     { kind: 'template', level: 0, requestId, idempotencyKey: `unfilled:${requestId}` },
   );
 }
@@ -433,7 +498,7 @@ export async function syncGroup(deps: Deps, requestId: string): Promise<void> {
     .sort((a, b) => (a.respondedAt?.getTime() ?? 0) - (b.respondedAt?.getTime() ?? 0));
   if (accepted.length === 0) return;
 
-  const what = activityPhrase(request.activity, request.event);
+  const what = activityPhrase(request.activity, request.event, request.customActivity);
   const when = whenText(deps, request);
   const line = request.groupLinePhone ?? requester.linePhone;
   const userOf = async (id: string) => store.users.findById(id);
@@ -551,7 +616,7 @@ export async function cancelRequest(
   await store.invites.markUnansweredMissed(requestId);
   const text = copy.cancelled(
     user.firstName ?? 'someone',
-    activityPhrase(request.activity, request.event),
+    activityPhrase(request.activity, request.event, request.customActivity),
     whenText(deps, request),
   );
 
@@ -609,7 +674,10 @@ export async function sendCheckins(deps: Deps, requestId: string): Promise<void>
     await sendText(
       deps,
       member,
-      copy.checkin(activityPhrase(request.activity, request.event), request.location),
+      copy.checkin(
+        activityPhrase(request.activity, request.event, request.customActivity),
+        request.location,
+      ),
       {
         kind: 'template',
         level: 1,
@@ -638,7 +706,8 @@ export function summarizeRequest(deps: Deps, request: MeetupRequest) {
   return {
     request_id: request.id,
     activity: request.activity,
-    activity_casual: activityPhrase(request.activity, request.event),
+    activity_casual: activityPhrase(request.activity, request.event, request.customActivity),
+    custom_activity: request.customActivity,
     event: request.event,
     people_needed: request.spots,
     when: whenText(deps, request),

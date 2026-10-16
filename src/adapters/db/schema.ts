@@ -20,7 +20,7 @@ import {
   unique,
   uuid,
 } from 'drizzle-orm/pg-core';
-import type { ActivityId } from '../../domain/activities.js';
+import type { ActivityId, RequestActivity } from '../../domain/activities.js';
 import type {
   FollowUpLevel,
   InviteStatus,
@@ -126,7 +126,10 @@ export const requests = pgTable(
     requesterId: uuid('requester_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    activity: text('activity').$type<ActivityId>().notNull(),
+    activity: text('activity').$type<RequestActivity>().notNull(),
+    // For activity "other": what it is, and which typed interests fit it.
+    customActivity: text('custom_activity'),
+    interestLabels: jsonb('interest_labels').$type<string[]>().notNull().default([]),
     spots: integer('spots').notNull(),
     startsAt: instant('starts_at').notNull(),
     location: text('location').notNull(),

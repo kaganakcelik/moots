@@ -6,7 +6,7 @@
  * use that same implementation on an in-process Postgres, so there is no
  * hand-written fake to drift out of sync with the real queries.
  */
-import type { ActivityId } from '../domain/activities.js';
+import type { RequestActivity } from '../domain/activities.js';
 import type {
   Candidate,
   FollowUpLevel,
@@ -49,6 +49,8 @@ export interface UserStore {
   getInterests(userId: string): Promise<Interests>;
   /** Replaces the user's interests with exactly these. */
   setInterests(userId: string, interests: Interests): Promise<void>;
+  /** Distinct off-list interests users have typed, most common first. */
+  listOtherInterestLabels(limit: number): Promise<string[]>;
 }
 
 export interface Verification {
@@ -98,7 +100,9 @@ export interface MessageStore {
 
 export interface NewRequest {
   requesterId: string;
-  activity: ActivityId;
+  activity: RequestActivity;
+  customActivity: string | null;
+  interestLabels: string[];
   spots: number;
   startsAt: Date;
   location: string;

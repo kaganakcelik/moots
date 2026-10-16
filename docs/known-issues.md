@@ -6,11 +6,11 @@ What is risky, unconfirmed or deliberately limited in the current build. Delete 
 
 | Area               | State                                                                                                                                                                     | To close it                                                                                           |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| **Claude agent**   | Verified on 2026-10-14: the sample set (`npm run eval`) passes 26 of 26 on `claude-haiku-5-5`. Stress-tested in the simulator on 2026-10-13; see the open problems below. | Use `npm run sim` for a full onboarding and request, and add an eval case for anything it gets wrong. |
+| **Claude agent**   | Verified on 2026-10-14: the sample set (`npm run eval`) passes 30 of 30 on `claude-haiku-5-5`. Stress-tested in the simulator on 2026-10-13; see the open problems below. | Use `npm run sim` for a full onboarding and request, and add an eval case for anything it gets wrong. |
 | **Photon**         | Written from Photon's docs and SDK types (2026-10-14). Not yet run against the account. Group chats can't be tested on the free plan.                                     | Work through "To confirm" in [photon.md](photon.md#to-confirm).                                       |
 | **Resend**         | Written from the public API.                                                                                                                                              | Send one real verification email.                                                                     |
 | **Supabase**       | The same SQL runs in tests on PGlite, but not yet against Supabase.                                                                                                       | Run `npm run db:migrate` against a project and start the server.                                      |
-| **Prompt quality** | One round of tuning against the real model. 26 cases is a small sample.                                                                                                   | Add cases from real conversations as they come in.                                                    |
+| **Prompt quality** | One round of tuning against the real model. 30 cases is a small sample.                                                                                                   | Add cases from real conversations as they come in.                                                    |
 
 ## Product risks
 
@@ -89,6 +89,14 @@ A yes followed by STOP frees the spot if they were not in the group chat yet (th
 ### Private homes as a location
 
 A requester can name their own place ("at my place"). Invites then read "Alex needs 2 for watching the cowboys game at my place", which is the wrong perspective for the reader, and it sends strangers to a private home. Whether moots should allow that, or steer toward public places, is an open product question.
+
+### The content check can be wrong in both directions
+
+The AI check judges meaning, so it can block an innocent plan or miss a sly one. It is told to allow when unsure. Blocks are flagged with what was typed and why, so read them for mistakes. It blocks a bare "sam's" as a location (someone's place) but allows known spots like Torchy's or Mozart's. Each request and each name set costs one extra AI call.
+
+### "nobody's listed it yet" is sometimes left out
+
+When a listed activity has no takers yet, the request is filed correctly but the reply occasionally skips saying so (about 1 run in 4 of that eval case).
 
 ### Quiet-hours math ignores daylight saving changes
 

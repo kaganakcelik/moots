@@ -14,6 +14,8 @@ import type {
   EmailSender,
   Logger,
   Messaging,
+  ModerationResult,
+  Moderator,
   SentMessage,
   ToolExecutor,
 } from '../../ports/services.js';
@@ -180,3 +182,18 @@ export class ScriptedAgent implements Agent {
 }
 
 export const silentLogger: Logger = { info() {}, warn() {}, error() {} };
+
+/**
+ * A stand-in for the AI content check. Allows everything unless a test sets
+ * `respond`, and records what it was asked so tests can assert on it.
+ */
+export class FakeModerator implements Moderator {
+  readonly checked: Parameters<Moderator['check']>[0][] = [];
+  respond: (input: Parameters<Moderator['check']>[0]) => Promise<ModerationResult> = () =>
+    Promise.resolve({ allowed: true, matchingInterests: [] });
+
+  check(input: Parameters<Moderator['check']>[0]): Promise<ModerationResult> {
+    this.checked.push(input);
+    return this.respond(input);
+  }
+}

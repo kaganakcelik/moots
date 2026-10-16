@@ -15,6 +15,7 @@ import { serve } from '@hono/node-server';
 import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import { AnthropicAgent } from '../adapters/anthropic/agent.js';
+import { AnthropicModerator } from '../adapters/anthropic/moderator.js';
 import { connectPglite } from '../adapters/db/client.js';
 import { createStore } from '../adapters/db/store.js';
 import { FakeEmail, FakeMessaging, silentLogger } from '../adapters/fakes/index.js';
@@ -106,6 +107,10 @@ export async function startSimHost(port: number): Promise<{ close: () => Promise
       model: process.env.AGENT_MODEL ?? 'claude-haiku-5-5',
       timeZone: DEFAULT_SETTINGS.timeZone,
       log: silentLogger,
+      apiKey: process.env.ANTHROPIC_API_KEY || undefined,
+    }),
+    moderator: new AnthropicModerator({
+      model: process.env.AGENT_MODEL ?? 'claude-haiku-5-5',
       apiKey: process.env.ANTHROPIC_API_KEY || undefined,
     }),
     clock,

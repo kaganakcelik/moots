@@ -5,7 +5,7 @@
  * library, so the domain and application layers can be read and tested
  * without knowing how anything is stored.
  */
-import type { ActivityId } from './activities.js';
+import type { ActivityId, RequestActivity } from './activities.js';
 
 /** Where a user is in the getting-started flow. `active` means onboarding is done. */
 export type OnboardingStep =
@@ -78,7 +78,11 @@ export type RequestStatus = 'open' | 'filled' | 'partial' | 'unfilled' | 'cancel
 export interface MeetupRequest {
   id: string;
   requesterId: string;
-  activity: ActivityId;
+  activity: RequestActivity;
+  /** For activity "other": what it is, as invites say it ("a jam session"). */
+  customActivity: string | null;
+  /** For activity "other": typed interests that fit it, used to pick who is asked first. */
+  interestLabels: string[];
   /** How many other people the requester wants. */
   spots: number;
   startsAt: Date;

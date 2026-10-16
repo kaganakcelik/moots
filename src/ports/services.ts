@@ -108,6 +108,49 @@ export interface Agent {
   runTurn(turn: AgentTurn, executeTool: ToolExecutor): Promise<AgentReply>;
 }
 
+/** One piece of user-typed text that other users would see. */
+export interface ModerationField {
+  /** Which part it is: first_name, activity, location, event or note. */
+  field: string;
+  value: string;
+}
+
+export type ModerationResult =
+  | {
+      allowed: true;
+      /**
+       * For an off-list activity: which of the offered typed interests fit it,
+       * exactly as offered. Empty otherwise.
+       */
+      matchingInterests: string[];
+    }
+  | {
+      allowed: false;
+      field: string;
+      /**
+       * inappropriate: sexual, hateful, drugs, dating, or aimed at a person.
+       * private_place: someone's home or room rather than a public or shared space.
+       * not_an_activity: too vague to invite anyone to ("hang out").
+       */
+      problem: 'inappropriate' | 'private_place' | 'not_an_activity';
+      /** A short reason, for the flag the team sees. Never shown to the user verbatim. */
+      reason: string;
+    };
+
+/**
+ * Layer 2 of keeping what one user types away from other users clean: a
+ * separate, narrow AI check on text that will be sent to others. Throws if it
+ * cannot give an answer; callers then hold the action rather than let unchecked
+ * text through.
+ */
+export interface Moderator {
+  check(input: {
+    fields: ModerationField[];
+    /** For an off-list activity: interests users have typed, to pick the ones that fit. */
+    interestLabels?: string[];
+  }): Promise<ModerationResult>;
+}
+
 /** Minimal structured logger, satisfied by pino. */
 export interface Logger {
   info(obj: object, msg?: string): void;

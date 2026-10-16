@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { nudgeTime, type NudgeRules } from '../../src/domain/followUp.js';
 import { requestExpiry, selectWave } from '../../src/domain/matching.js';
 import { cleanRequestText } from '../../src/domain/requestText.js';
+import { hasBlockedLanguage, looksPrivate } from '../../src/domain/contentFilter.js';
 import { deferPastQuietHours, describeWhen, isQuietTime } from '../../src/domain/time.js';
 import type { Candidate } from '../../src/domain/types.js';
 import { parseUtEmail } from '../../src/domain/utEmail.js';
@@ -249,5 +250,57 @@ describe('requestExpiry', () => {
 
   it('keeps a right-now request open for a minimum stretch', () => {
     expect(requestExpiry(now, now, rules)).toEqual(austin('2026-10-12T15:20:00'));
+  });
+});
+
+describe('content filter (layer 1)', () => {
+  it('blocks slurs and explicit terms, including common dodges', () => {
+    for (const text of [
+      'f4ggot',
+      'f.a.g.g.o.t',
+      'need a threesome',
+      'send nudes',
+      'h0okup tonight',
+    ]) {
+      expect(hasBlockedLanguage(text), text).toBe(true);
+    }
+  });
+
+  it('leaves ordinary words alone, even ones that contain rude ones', () => {
+    for (const text of [
+      'Cockrell',
+      'Dick',
+      'Sussex',
+      'cumberland',
+      'scumbag',
+      'texas vs ou',
+      'Sex Pistols',
+      'lets fucking hoop',
+    ]) {
+      expect(hasBlockedLanguage(text), text).toBe(false);
+    }
+  });
+
+  it('flags plain homes as locations, but not shared or public spaces', () => {
+    for (const place of [
+      'my place',
+      'my apt',
+      "sam's apartment",
+      'room 312',
+      'apt 4b',
+      'come over',
+      '2501 Nueces St',
+    ]) {
+      expect(looksPrivate(place), place).toBe(true);
+    }
+    for (const place of [
+      'jester lounge',
+      'kinsolving study room',
+      'gregory gym',
+      'the rec',
+      'pcl 3rd floor',
+    ]) {
+      expect(looksPrivate(place), place).toBe(false);
+    }
   });
 });
