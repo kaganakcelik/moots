@@ -243,6 +243,7 @@ describe('feature interactions', () => {
       createGroup: () => Promise.reject(new Error('shared lines cannot create groups')),
       addMember: () => Promise.reject(new Error('shared lines cannot add members')),
       sendToGroup: () => Promise.reject(new Error('shared lines cannot post in groups')),
+      setTyping: () => Promise.resolve(),
     };
     app.deps.messaging = new PhotonMessaging({ transport, lineType: 'shared' });
     const [sam, alex] = await Promise.all(

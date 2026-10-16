@@ -27,7 +27,6 @@ What to do next, in order, and what was left out on purpose.
 | Name each group chat                                                           | So a repeat crew gets a fresh chat per meetup   | Small  |
 | Debounce bursts of texts into one turn                                         | Photon's top recommendation; stress-test item   | Medium |
 | Share moots' contact card after the first exchange                             | Removes Apple's "Report Junk" banner for good   | Small  |
-| Typing indicator while the AI writes                                           | Feels like a person, per Photon's guidance      | Small  |
 | Admin endpoint to resolve flags and view a user's thread                       | Replaces database queries during support        | Small  |
 | Postgres advisory locks in the worker                                          | Removes the single-instance limit               | Small  |
 | Seeded requests from a team account                                            | Keeps the product alive while density is low    | Small  |

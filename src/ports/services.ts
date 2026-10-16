@@ -38,6 +38,11 @@ export interface Messaging {
     idempotencyKey: string,
     line?: string | null,
   ): Promise<string>;
+  /**
+   * Shows or hides the typing indicator ("…") in the one-to-one chat with
+   * `to`. Best effort: a provider without it may do nothing.
+   */
+  setTyping(to: string, typing: boolean, line?: string | null): Promise<void>;
   /** Adds one person to an existing group chat. */
   addToGroupChat(chatId: string, phone: string, line?: string | null): Promise<void>;
   /**

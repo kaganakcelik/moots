@@ -78,6 +78,10 @@ export async function connectPhoton(options: {
         await space.send(body);
         return space.id;
       },
+      async setTyping(to, typing, line) {
+        const space = await im.space.create(to, params(line));
+        await (typing ? space.startTyping() : space.stopTyping());
+      },
       async addMember(chatId, phone, line) {
         const space = await im.space.get(chatId, params(line));
         await space.add(phone);

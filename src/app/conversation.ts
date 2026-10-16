@@ -153,12 +153,29 @@ export async function handleInbound(deps: Deps, event: InboundPayload): Promise<
   // Texting again after opting out is how a user comes back.
   if (user.optedOutAt) user = await optBackIn(deps, user);
 
-  await runAgentAndReply(
-    deps,
-    user,
-    { kind: 'inbound', text: event.text },
-    `reply:${event.eventId}`,
-  );
+  // The "…" bubble while the AI writes, as a person would show. It clears on
+  // its own when the reply lands; it is turned off explicitly in case there
+  // is no reply.
+  await setTyping(deps, user, true);
+  try {
+    await runAgentAndReply(
+      deps,
+      user,
+      { kind: 'inbound', text: event.text },
+      `reply:${event.eventId}`,
+    );
+  } finally {
+    await setTyping(deps, user, false);
+  }
+}
+
+/** Shows or hides the typing indicator. Cosmetic, so a failure is logged and ignored. */
+async function setTyping(deps: Deps, user: User, typing: boolean): Promise<void> {
+  try {
+    await deps.messaging.setTyping(user.phone, typing, user.linePhone);
+  } catch (error) {
+    deps.log.warn({ userId: user.id, err: String(error) }, 'could not set typing indicator');
+  }
 }
 
 /**

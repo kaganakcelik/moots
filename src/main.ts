@@ -14,7 +14,7 @@ import { connectPglite, connectPostgres } from './adapters/db/client.js';
 import { createStore } from './adapters/db/store.js';
 import { FakeEmail, FakeMessaging, systemClock } from './adapters/fakes/index.js';
 import { PhotonMessaging } from './adapters/photon/client.js';
-import { parsePhotonInbound } from './adapters/photon/inbound.js';
+import { markRead, parsePhotonInbound } from './adapters/photon/inbound.js';
 import { connectPhoton, type PhotonConnection } from './adapters/photon/spectrum.js';
 import { ResendEmail } from './adapters/resend/email.js';
 import type { Deps } from './app/deps.js';
@@ -111,7 +111,12 @@ async function receiveFromPhoton(connection: PhotonConnection): Promise<void> {
         if (await receiveInbound(deps, event, raw)) worker.poke();
       } catch (error) {
         log.error({ err: error, eventId: event.eventId }, 'could not save an inbound text');
+        continue;
       }
+      // Saved first, then "Read": a receipt never shows for a text moots lost.
+      markRead(space, message).catch((error: unknown) =>
+        log.warn({ err: error, eventId: event.eventId }, 'could not mark a text read'),
+      );
     }
   } catch (error) {
     if (!shuttingDown) log.fatal({ err: error }, 'Photon message stream failed');

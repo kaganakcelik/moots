@@ -50,6 +50,12 @@ The stream carries everything that happens on our lines. `parsePhotonInbound` ke
 
 A sender is identified by `sender.id`, the handle Apple reports. Usually that's an E.164 phone number, but iMessage can also send from an **Apple ID email**. moots stores whichever handle arrives in `users.phone` and treats it as the person's identity, which works: replies go back to the same handle. One person who texts from both their number and their email would appear as two users; that's rare, and acceptable for now.
 
+### Read receipts and typing
+
+- **Read receipts.** As soon as a one-to-one text is saved, moots marks it read (`message.read()`, called from `markRead` in `inbound.ts`), so the sender sees "Read". iMessage marks the whole chat read up to that text. Group messages are never marked read. A failure is logged and ignored, since the text is already saved.
+- **Typing indicator.** While the AI writes a reply to a text, the sender sees "…" (`space.startTyping()` / `stopTyping()` through the `setTyping` port, called in `handleInbound`). Not shown for nudges, which nobody is waiting on. A failure is logged and the reply still goes out.
+- Photon also reports when people read moots' texts, but only from people who turned on "Send Read Receipts" on their iPhone. moots ignores those for now.
+
 ## Plans
 
 |                    | Free (testing now)                                                                                          | Pro ($25/month)            | Business ($250 per line per month)                           |
@@ -151,7 +157,6 @@ Photon also recommends things moots doesn't do yet:
 
 - **Debounce bursts.** Treat "need 2" / "for hoops" / "tmrw 5pm" as one turn, not three. This is also stress-test problem 7.
 - **Share our contact card after the first exchange.** Once saved, Apple's "Report Junk" banner disappears for good. Supported through `space.shareContactCard()`.
-- **Show a typing indicator** while the AI is writing (`space.responding(...)`).
 - **Keep links out of a conversation's first message.** moots already does this: the verification link goes by email, never by text.
 
 Photon reports that a conversation becomes trusted once the user has sent at least three messages. Onboarding gets there on its own (name, email, interests).

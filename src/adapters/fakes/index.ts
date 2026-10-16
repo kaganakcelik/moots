@@ -52,6 +52,8 @@ export class FakeMessaging implements Messaging {
   readonly texts: RecordedText[] = [];
   readonly groups: RecordedGroup[] = [];
   readonly groupMessages: RecordedGroupMessage[] = [];
+  /** Typing indicator changes, in order: who, and whether it was turned on. */
+  readonly typing: { to: string; typing: boolean }[] = [];
   /** Called for every text, group, add and group message, e.g. to print it in the simulator. */
   onSend: ((event: RecordedSend) => void) | null = null;
   private readonly seenKeys = new Set<string>();
@@ -84,6 +86,11 @@ export class FakeMessaging implements Messaging {
     this.groups.push(group);
     this.onSend?.(group);
     return Promise.resolve(group.id);
+  }
+
+  setTyping(to: string, typing: boolean): Promise<void> {
+    this.typing.push({ to, typing });
+    return Promise.resolve();
   }
 
   addToGroupChat(chatId: string, phone: string): Promise<void> {

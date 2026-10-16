@@ -46,6 +46,22 @@ describe('inbox', () => {
     expect(app.messaging.texts).toHaveLength(0);
   });
 
+  it('shows typing while the AI writes, then clears it', async () => {
+    await receiveInbound(app.deps, inbound('evt-t', 'hello'), {});
+    await app.worker.runUntilIdle();
+    expect(app.messaging.typing).toEqual([
+      { to: PHONE, typing: true },
+      { to: PHONE, typing: false },
+    ]);
+  });
+
+  it('still replies if the typing indicator fails', async () => {
+    app.messaging.setTyping = () => Promise.reject(new Error('provider down'));
+    await receiveInbound(app.deps, inbound('evt-tf', 'hello'), {});
+    await app.worker.runUntilIdle();
+    expect(app.messaging.textsTo(PHONE)).toEqual(['hey']);
+  });
+
   it('drops a second delivery of the same event', async () => {
     await receiveInbound(app.deps, inbound('evt-1', 'hello'), {});
     expect(await receiveInbound(app.deps, inbound('evt-1', 'hello'), {})).toBe(false);

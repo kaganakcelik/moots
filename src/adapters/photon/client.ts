@@ -24,6 +24,8 @@ export interface PhotonTransport {
   sendDirect(to: string, body: string, line: string | null): Promise<string | null>;
   /** Creates a group chat with `to`, sends `body` into it, and returns the chat id. */
   createGroup(to: string[], body: string, line: string | null): Promise<string>;
+  /** Shows or hides the typing indicator in the one-to-one chat with `to`. */
+  setTyping(to: string, typing: boolean, line: string | null): Promise<void>;
   /** Adds one person to an existing group chat. */
   addMember(chatId: string, phone: string, line: string | null): Promise<void>;
   /** Sends a message into an existing group chat. */
@@ -91,6 +93,10 @@ export class PhotonMessaging implements Messaging {
     }
     this.remember(idempotencyKey, chatId);
     return chatId;
+  }
+
+  setTyping(to: string, typing: boolean, line: string | null = null): Promise<void> {
+    return this.options.transport.setTyping(to, typing, line);
   }
 
   async addToGroupChat(chatId: string, phone: string, line: string | null = null): Promise<void> {

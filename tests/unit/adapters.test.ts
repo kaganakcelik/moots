@@ -8,7 +8,7 @@ import {
   SIMULATED_GROUP_MESSAGE_PREFIX,
   SIMULATED_GROUP_PREFIX,
 } from '../../src/adapters/photon/client.js';
-import { parsePhotonInbound } from '../../src/adapters/photon/inbound.js';
+import { markRead, parsePhotonInbound } from '../../src/adapters/photon/inbound.js';
 import { renderTurn, SYSTEM_PROMPT } from '../../src/agent/prompt.js';
 import type { AgentTurn } from '../../src/ports/services.js';
 
@@ -183,7 +183,7 @@ describe('PhotonMessaging', () => {
   /** Records what the adapter asked the SDK to do. */
   const fakeTransport = () => {
     const calls: {
-      op: 'direct' | 'group' | 'add' | 'post';
+      op: 'direct' | 'group' | 'add' | 'post' | 'typing';
       to: string | string[];
       body: string;
       line: string | null;
@@ -203,6 +203,10 @@ describe('PhotonMessaging', () => {
       },
       sendToGroup: (chatId, body, line) => {
         calls.push({ op: 'post', to: chatId, body, line });
+        return Promise.resolve();
+      },
+      setTyping: (to, typing, line) => {
+        calls.push({ op: 'typing', to, body: String(typing), line });
         return Promise.resolve();
       },
     };
@@ -257,6 +261,17 @@ describe('PhotonMessaging', () => {
     ]);
     expect(calls[0]!.body).toBe(`${SIMULATED_GROUP_PREFIX}\n\nmoots here`);
     expect(simulated).toEqual([['+1', '+2']]);
+  });
+
+  it("shows and hides typing in the person's chat, from their line", async () => {
+    const { calls, transport } = fakeTransport();
+    const photon = new PhotonMessaging({ transport, lineType: 'dedicated' });
+    await photon.setTyping('+1', true, '+15125559999');
+    await photon.setTyping('+1', false, '+15125559999');
+    expect(calls).toEqual([
+      { op: 'typing', to: '+1', body: 'true', line: '+15125559999' },
+      { op: 'typing', to: '+1', body: 'false', line: '+15125559999' },
+    ]);
   });
 
   it('adds to and posts in a real group chat from its line', async () => {
@@ -320,6 +335,22 @@ describe('parsePhotonInbound', () => {
       message({ type: 'text', text: 'hi' }, { sender: { id: 'sam@icloud.com' } }),
     );
     expect(parsed?.phone).toBe('sam@icloud.com');
+  });
+
+  it('marks one-to-one texts read, but never group messages or our own', async () => {
+    let reads = 0;
+    const read = () => {
+      reads++;
+      return Promise.resolve();
+    };
+    await markRead(dm, { ...message({ type: 'text', text: 'hi' }), read });
+    expect(reads).toBe(1);
+    await markRead({ ...dm, type: 'group' }, { ...message({ type: 'text', text: 'hi' }), read });
+    await markRead(dm, {
+      ...message({ type: 'text', text: 'hi' }, { direction: 'outbound' }),
+      read,
+    });
+    expect(reads).toBe(1);
   });
 
   it('records which message a tapback was on', () => {

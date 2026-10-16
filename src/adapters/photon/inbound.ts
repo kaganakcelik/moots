@@ -23,6 +23,8 @@ export interface PhotonMessage {
   direction: 'inbound' | 'outbound';
   sender?: { id: string };
   content: PhotonContent;
+  /** Marks the conversation read up to this message, so the sender sees "Read". */
+  read?: () => Promise<void>;
 }
 
 type PhotonContent =
@@ -87,4 +89,14 @@ function textOf(content: PhotonContent): string | null {
   }
   // Read receipts, typing, attachments, membership and rename events.
   return null;
+}
+
+/**
+ * Shows the sender "Read" under a text moots has received. Only for one-to-one
+ * texts: moots does not read group chats, so it does not mark them read.
+ * Best effort: the text is already saved, so a failure here changes nothing.
+ */
+export async function markRead(space: PhotonSpace, message: PhotonMessage): Promise<void> {
+  if (space.type === 'group' || message.direction !== 'inbound' || !message.read) return;
+  await message.read();
 }
