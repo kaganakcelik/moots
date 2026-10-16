@@ -107,6 +107,15 @@ export class AnthropicAgent implements Agent {
         const reply = calls.find((call) => call.name === SEND_REPLY);
         const actions = calls.filter((call) => call.name !== SEND_REPLY);
 
+        // Rarely the model stops for a tool without writing a tool call. There
+        // are then no results to send back, and an empty message is rejected by
+        // the API, so ask for the reply in words instead.
+        if (calls.length === 0) {
+          messages.push({ role: 'assistant', content: response.content });
+          messages.push({ role: 'user', content: 'Finish the turn by calling send_reply.' });
+          continue;
+        }
+
         if (reply && actions.length === 0) {
           const parsed = ReplySchema.safeParse(reply.input);
           if (parsed.success) return toReply(parsed.data);

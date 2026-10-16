@@ -465,6 +465,44 @@ describe('requests', () => {
     expect(await hoopRequest(1)).toMatchObject({ ok: true, invitesHeldUntil: null });
   });
 
+  it('refuses the same request twice, whether it is still looking or already filled', async () => {
+    const [sam] = await hoopers(3);
+    const first = idOf(await hoopRequest(1));
+    await app.worker.runUntilIdle();
+
+    // Same activity, ten minutes later: a repeat, nothing filed, nobody re-invited.
+    const again = await hoopRequest(1, new Date(TONIGHT.getTime() + 10 * MINUTE));
+    expect(again).toMatchObject({
+      ok: false,
+      reason: 'duplicate_request',
+      existing: { request_id: first, status: 'open' },
+    });
+    const invitesBefore = app.messaging.texts.length;
+    await app.worker.runUntilIdle();
+    expect(app.messaging.texts.length).toBe(invitesBefore);
+
+    // Still a repeat once it has filled.
+    await respondToInvite(app.deps, sam!, first, true);
+    await app.worker.runUntilIdle();
+    expect(await hoopRequest(1)).toMatchObject({
+      reason: 'duplicate_request',
+      existing: { status: 'filled' },
+    });
+
+    // A different game later, or a different activity, is fine.
+    expect(await hoopRequest(1, new Date(TONIGHT.getTime() + 2 * HOUR))).toMatchObject({
+      ok: true,
+    });
+    expect(
+      await createRequest(app.deps, kagan, {
+        activity: 'running',
+        spots: 1,
+        startsAt: TONIGHT,
+        location: 'town lake',
+      }),
+    ).not.toMatchObject({ reason: 'duplicate_request' });
+  });
+
   describe('someone who said yes and then opts out', () => {
     const statusOf = async (requestId: string) =>
       (await app.deps.store.requests.findById(requestId))!.status;

@@ -27,7 +27,11 @@ export interface PhotonMessage {
 
 type PhotonContent =
   | { type: 'text'; text: string }
-  | { type: 'reaction'; emoji: string; target?: { content?: { type: string; text?: string } } }
+  | {
+      type: 'reaction';
+      emoji: string;
+      target?: { id?: string; content?: { type: string; text?: string } };
+    }
   | { type: string };
 
 /** How much of the reacted-to message the AI is shown. */
@@ -57,7 +61,16 @@ export function parsePhotonInbound(
     isGroup: space.type === 'group',
     eventId: message.id,
     line: lineOf(space),
+    reaction: reactionOf(message.content),
   };
+}
+
+/** For a tapback, which message it was on, so code can tell whether it answers an invite. */
+function reactionOf(content: PhotonContent): InboundPayload['reaction'] {
+  if (content.type !== 'reaction' || !('emoji' in content)) return null;
+  const target = content.target;
+  const text = target?.content?.type === 'text' ? (target.content.text ?? null) : null;
+  return { targetId: target?.id ?? null, targetText: text };
 }
 
 function textOf(content: PhotonContent): string | null {

@@ -129,6 +129,19 @@ describe('AnthropicAgent', () => {
     ).toEqual({ messages: ['all good'], followUpLevel: 0 });
   });
 
+  it('recovers when the model stops for a tool without calling one', async () => {
+    const { client, requests } = fakeClient([
+      { stop_reason: 'tool_use', usage, content: [{ type: 'text', text: 'hmm' }] },
+      toolUse(['r1', 'send_reply', { messages: ['hey'], follow_up_level: 0 }]),
+    ]);
+    const reply = await agentWith(client).runTurn(turn, () => Promise.resolve({}));
+
+    expect(reply).toEqual({ messages: ['hey'], followUpLevel: 0 });
+    // The follow-up message to the model is never empty.
+    const followUp = requests[1]!.messages.at(-1)!;
+    expect(followUp).toEqual({ role: 'user', content: 'Finish the turn by calling send_reply.' });
+  });
+
   it('fails the turn when the model refuses or runs out of tokens', async () => {
     const { client } = fakeClient([{ stop_reason: 'refusal', usage, content: [] }]);
     await expect(agentWith(client).runTurn(turn, () => Promise.resolve({}))).rejects.toThrow(
@@ -290,6 +303,7 @@ describe('parsePhotonInbound', () => {
       isGroup: false,
       eventId: 'spc-msg-1',
       line: '+15125559999',
+      reaction: null,
     });
   });
 
@@ -306,6 +320,22 @@ describe('parsePhotonInbound', () => {
       message({ type: 'text', text: 'hi' }, { sender: { id: 'sam@icloud.com' } }),
     );
     expect(parsed?.phone).toBe('sam@icloud.com');
+  });
+
+  it('records which message a tapback was on', () => {
+    const parsed = parsePhotonInbound(
+      dm,
+      message({
+        type: 'reaction',
+        emoji: '❤️',
+        target: { id: 'spc-msg-9', content: { type: 'text', text: 'on it, asking around now' } },
+      }),
+    );
+    expect(parsed?.reaction).toEqual({
+      targetId: 'spc-msg-9',
+      targetText: 'on it, asking around now',
+    });
+    expect(parsePhotonInbound(dm, message({ type: 'text', text: 'hi' }))?.reaction).toBeNull();
   });
 
   it('turns a tapback into a line naming what was reacted to', () => {

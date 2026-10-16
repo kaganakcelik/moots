@@ -189,6 +189,18 @@ function requestStore(db: Db): RequestStore {
         .from(requests)
         .where(and(eq(requests.requesterId, userId), eq(requests.status, 'open')))
         .orderBy(asc(requests.startsAt)),
+    listLiveByRequesterStartingBetween: (userId, from, to) =>
+      db
+        .select()
+        .from(requests)
+        .where(
+          and(
+            eq(requests.requesterId, userId),
+            inArray(requests.status, ['open', 'filled']),
+            gte(requests.startsAt, from),
+            lte(requests.startsAt, to),
+          ),
+        ),
     async close(id, status, at) {
       // The `status = 'open'` condition is what makes closing happen once.
       const rows = await db

@@ -79,7 +79,11 @@ The turn state also has `closed_invites`: this person's invites from the last 24
 
 Each open invite in the turn state carries `on_their_list`. When it is false, the person never listed that activity and was asked whether they would try it; the prompt tells the AI to explain that if asked. A yes adds the activity to their interests, which code does, not the AI. `create_request` returns `interestedPeople` alongside `eligiblePeople`, so the AI can say "nobody's listed pickleball yet, so i'm asking people who might be down to try it".
 
-iMessage tapbacks reach the agent as text, written by the Photon adapter: `(reacted 👍 to "Sam needs 2 for hoops…")`. The prompt says 👍 or ❤️ on an invite is a yes, 👎 is a no, and other reactions are not answers. An eval case covers the thumbs-up.
+iMessage tapbacks reach the agent as text, written by the Photon adapter: `(reacted 👍 to "Sam needs 2 for hoops…")`. The prompt says 👍 or ❤️ on an invite is a yes, 👎 is a no, and other reactions are not answers. An eval case covers the thumbs-up. Tapbacks on anything other than an invite never reach the AI; code drops them first (`handleInbound`).
+
+`create_request` refuses a repeat: the same activity starting within 30 minutes of a request the person already has going (open or filled) returns `duplicate_request` with the existing one, and the prompt tells the AI to say it is already on. An eval case covers it.
+
+Rarely the model stops for a tool without writing a tool call. The adapter then asks it to finish with `send_reply` instead of sending an empty message, which the API rejects.
 
 ## The model
 

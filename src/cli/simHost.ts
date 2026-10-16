@@ -194,7 +194,14 @@ export async function startSimHost(port: number): Promise<{ close: () => Promise
     if (!command.startsWith('/')) {
       await deps.store.jobs.enqueue({
         kind: JOB_KINDS.inbound,
-        payload: { phone, text: line.trim(), isGroup: false, eventId: randomUUID(), line: null },
+        payload: {
+          phone,
+          text: line.trim(),
+          isGroup: false,
+          eventId: randomUUID(),
+          line: null,
+          reaction: null,
+        },
         runAt: clock.now(),
         lockKey: conversationLock(phone),
       });

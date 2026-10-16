@@ -61,6 +61,8 @@ export interface Message {
   followUpLevel: FollowUpLevel;
   /** The request this text is about, if any. Lets a nudge check the request is still live. */
   requestId: string | null;
+  /** The provider's id for an outbound text, used to tell which message a tapback is on. */
+  providerMessageId: string | null;
   createdAt: Date;
 }
 

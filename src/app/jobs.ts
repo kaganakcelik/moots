@@ -18,6 +18,19 @@ export const InboundPayload = z.object({
    * out from the same one. Null on a shared pool, where there is none to pin.
    */
   line: z.string().nullable().default(null),
+  /**
+   * Set when this is a tapback rather than typed text: which of moots' messages
+   * it was on. Only a tapback on an invite is an answer; others are ignored.
+   */
+  reaction: z
+    .object({
+      /** The provider's id for the message reacted to, if it gave one. */
+      targetId: z.string().nullable(),
+      /** The text of the message reacted to, if it gave one. */
+      targetText: z.string().nullable(),
+    })
+    .nullable()
+    .default(null),
 });
 export type InboundPayload = z.infer<typeof InboundPayload>;
 

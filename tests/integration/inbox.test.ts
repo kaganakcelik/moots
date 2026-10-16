@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { receiveInbound } from '../../src/app/inbox.js';
+import { createRequest } from '../../src/app/requests.js';
 import type { InboundPayload } from '../../src/app/jobs.js';
-import { createTestApp, type TestApp } from '../helpers.js';
+import { createTestApp, HOUR, START, type TestApp } from '../helpers.js';
 
 const PHONE = '+15125550100';
 const LINE = '+15125559999';
@@ -12,6 +13,7 @@ const inbound = (eventId: string, text: string, line: string | null = LINE): Inb
   isGroup: false,
   eventId,
   line,
+  reaction: null,
 });
 
 describe('inbox', () => {
@@ -59,5 +61,83 @@ describe('inbox', () => {
     await app.worker.runUntilIdle();
 
     expect((await app.deps.store.users.findByPhone(PHONE))?.linePhone).toBe('+15125558888');
+  });
+});
+
+describe('tapbacks', () => {
+  let app: TestApp;
+  let turns: string[];
+
+  beforeEach(async () => {
+    app = await createTestApp();
+    turns = [];
+    app.agent.script = (turn) => {
+      if (turn.trigger.kind === 'inbound') turns.push(turn.trigger.text);
+      return Promise.resolve({ messages: ['ok'], followUpLevel: 0 });
+    };
+  });
+  afterEach(() => app.close());
+
+  /** Sam's game for one, with Kagan invited. Returns Kagan and the invite text. */
+  const kaganInvited = async () => {
+    const sam = await app.onboardedUser('Sam', ['basketball']);
+    const kagan = await app.onboardedUser('Kagan', ['basketball']);
+    const result = await createRequest(app.deps, sam, {
+      activity: 'basketball',
+      spots: 1,
+      startsAt: new Date(START.getTime() + 4 * HOUR),
+      location: 'greg',
+    });
+    if (!result.ok) throw new Error(result.reason);
+    await app.worker.runUntilIdle();
+    return { kagan, sam, invite: app.messaging.lastTextTo(kagan.phone)! };
+  };
+
+  const tapback = (phone: string, eventId: string, targetText: string): InboundPayload => ({
+    phone,
+    text: `(reacted 👍 to "${targetText.slice(0, 80)}")`,
+    isGroup: false,
+    eventId,
+    line: null,
+    reaction: { targetId: null, targetText },
+  });
+
+  it('hands a tapback on an invite to the AI as an answer', async () => {
+    const { kagan, invite } = await kaganInvited();
+    await receiveInbound(app.deps, tapback(kagan.phone, 'evt-1', invite), {});
+    await app.worker.runUntilIdle();
+    expect(turns).toHaveLength(1);
+    expect(turns[0]).toContain('reacted 👍');
+  });
+
+  it('ignores a tapback on anything else, like moots\' "on it"', async () => {
+    const { sam } = await kaganInvited();
+    // Sam hearts moots' confirmation of their own request.
+    await receiveInbound(
+      app.deps,
+      tapback(sam.phone, 'evt-2', 'on it, asking around now for 1 person to hoop at greg.'),
+      {},
+    );
+    await app.worker.runUntilIdle();
+    expect(turns).toHaveLength(0);
+    expect(app.messaging.textsTo(sam.phone)).toHaveLength(0);
+    expect((await app.deps.store.requests.listOpenByRequester(sam.id)).length).toBe(1);
+  });
+
+  it('matches the invite by its message id when the provider gives one', async () => {
+    const { kagan } = await kaganInvited();
+    const sent = (await app.deps.store.messages.recent(kagan.id, 5)).find(
+      (m) => m.kind === 'invite',
+    )!;
+    await receiveInbound(
+      app.deps,
+      {
+        ...tapback(kagan.phone, 'evt-3', ''),
+        reaction: { targetId: sent.providerMessageId, targetText: null },
+      },
+      {},
+    );
+    await app.worker.runUntilIdle();
+    expect(turns).toHaveLength(1);
   });
 });

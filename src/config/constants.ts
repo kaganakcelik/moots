@@ -37,6 +37,11 @@ export const DEFAULT_SETTINGS = {
   requestCloseBeforeStartMs: 0,
   /** ...but always stays open at least this long, so "right now" requests get a chance. */
   requestMinOpenMs: 20 * MINUTE,
+  /**
+   * A new request for the same activity starting within this of one the same
+   * person already has going (looking or filled) is treated as a repeat.
+   */
+  duplicateRequestWindowMs: 30 * MINUTE,
   /** How far ahead a request may be scheduled. */
   requestMaxAheadMs: 7 * 24 * HOUR,
   /** Longest event name ("texas vs ou game"). Longer ones are cut at a word. */

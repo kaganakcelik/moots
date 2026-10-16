@@ -86,8 +86,12 @@ export type CreateRequestResult =
         | 'in_the_past'
         | 'too_far_ahead'
         | 'too_many_open_requests'
+        /** They already have this going: same activity, starting within half an hour. See `existing`. */
+        | 'duplicate_request'
         /** It is quiet hours and the event starts before invites could go out. */
         | 'starts_before_quiet_hours_end';
+      /** For duplicate_request: the request they already have, as the AI sees requests. */
+      existing?: ReturnType<typeof summarizeRequest> & { status: string };
     };
 
 /**
@@ -115,6 +119,24 @@ export async function createRequest(
   if (input.startsAt.getTime() > now.getTime() + settings.requestMaxAheadMs) {
     return { ok: false, reason: 'too_far_ahead' };
   }
+  // The same request filed twice (a double text, or the AI misreading a
+  // follow-up) would invite the same people twice and use up their daily limit.
+  const window = settings.duplicateRequestWindowMs;
+  const repeat = (
+    await store.requests.listLiveByRequesterStartingBetween(
+      user.id,
+      new Date(input.startsAt.getTime() - window),
+      new Date(input.startsAt.getTime() + window),
+    )
+  ).find((r) => r.activity === input.activity);
+  if (repeat) {
+    return {
+      ok: false,
+      reason: 'duplicate_request',
+      existing: { ...summarizeRequest(deps, repeat), status: repeat.status },
+    };
+  }
+
   const open = await store.requests.listOpenByRequester(user.id);
   if (open.length >= MAX_OPEN_REQUESTS_PER_USER) {
     return { ok: false, reason: 'too_many_open_requests' };

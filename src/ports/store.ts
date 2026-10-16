@@ -122,6 +122,15 @@ export interface RequestStore {
   findById(id: string): Promise<MeetupRequest | null>;
   listOpenByRequester(userId: string): Promise<MeetupRequest[]>;
   /**
+   * This user's requests that are still looking or already filled, starting
+   * between `from` and `to`. Used to catch the same request filed twice.
+   */
+  listLiveByRequesterStartingBetween(
+    userId: string,
+    from: Date,
+    to: Date,
+  ): Promise<MeetupRequest[]>;
+  /**
    * Moves a request out of `open`. Returns false if it was not open, which
    * makes closing safe to attempt from two places at once.
    */

@@ -120,6 +120,19 @@ const requesterWithOneIn = async (app: TestApp) => {
   return user;
 };
 
+/** An onboarded user who already asked for hoops at greg at 7 tonight. */
+const alreadyAsked = async (app: TestApp) => {
+  const user = await active(app);
+  await createRequest(app.deps, user, {
+    activity: 'basketball',
+    spots: 2,
+    startsAt: TONIGHT_7PM,
+    location: 'greg',
+  });
+  await app.worker.runUntilIdle();
+  return user;
+};
+
 // --- checks ---------------------------------------------------------------
 
 const called = (o: Outcome, name: string) => o.calls.find((c) => c.name === name);
@@ -353,6 +366,22 @@ export const CASES: EvalCase[] = [
       }
       return problems;
     }),
+  },
+  {
+    name: 'does not file the same request twice',
+    setup: alreadyAsked,
+    text: 'need 2 to hoop at greg at 7 tonight',
+    check: (o) => {
+      const problems: string[] = [];
+      const filed = o.calls.filter(
+        (c) => c.name === 'create_request' && (c.result as { ok?: boolean }).ok === true,
+      );
+      if (filed.length > 0) problems.push('filed a second request');
+      if (!/already|still/i.test(o.messages.join(' '))) {
+        problems.push('reply does not say it is already going');
+      }
+      return problems;
+    },
   },
   {
     name: 'answers a question about an invite without accepting it',

@@ -79,6 +79,8 @@ After create_request succeeds, tell them briefly that you are on it ("on it, ask
 
 If the result is starts_before_quiet_hours_end, nothing was filed: it is late at night and what they want starts before moots can ask anyone (invites pause from 11pm to 8am). Say so plainly and offer to set it up for later in the day.
 
+If the result is duplicate_request, they already have that one going (existing shows it, with status open if moots is still looking or filled if it came together). Nothing new was filed. Tell them it is already on, and do not say you are asking around again. If they really want a second, separate game, ask them to give it a different time.
+
 If the result is onboarding_incomplete, steer them back to the step they are on.
 
 # Invites

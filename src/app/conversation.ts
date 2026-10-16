@@ -81,6 +81,31 @@ async function runAgentAndReply(
   }
 }
 
+/** How many of a user's recent texts to search for the message a tapback is on. */
+const REACTION_LOOKBACK = 50;
+
+/**
+ * True if a tapback is on one of the invites moots sent this user. Matched by
+ * the provider's message id, or failing that by the message's text, since the
+ * provider may report either.
+ */
+async function reactsToInvite(
+  deps: Deps,
+  userId: string,
+  reaction: NonNullable<InboundPayload['reaction']>,
+): Promise<boolean> {
+  const invites = (await deps.store.messages.recent(userId, REACTION_LOOKBACK)).filter(
+    (m) => m.direction === 'outbound' && m.kind === 'invite',
+  );
+  return invites.some(
+    (m) =>
+      (reaction.targetId !== null && m.providerMessageId === reaction.targetId) ||
+      (reaction.targetText !== null &&
+        reaction.targetText.trim() !== '' &&
+        m.body.startsWith(reaction.targetText.trim())),
+  );
+}
+
 /** Handles one text from a user. Run by the `inbound` job. */
 export async function handleInbound(deps: Deps, event: InboundPayload): Promise<void> {
   // Group messages are dropped in receiveInbound before they are saved; this
@@ -95,6 +120,11 @@ export async function handleInbound(deps: Deps, event: InboundPayload): Promise<
   if (event.line && event.line !== user.linePhone) {
     user = await store.users.update(user.id, { linePhone: event.line });
   }
+
+  // A tapback is an answer only when it is on an invite ("👍" means yes). On
+  // anything else ("on it", "you're set") it is just a reaction, and handing
+  // it to the AI once made it file the same request twice.
+  if (event.reaction && !(await reactsToInvite(deps, user.id, event.reaction))) return;
 
   await store.messages.insert({
     userId: user.id,
