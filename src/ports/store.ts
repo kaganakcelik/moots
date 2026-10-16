@@ -145,6 +145,11 @@ export interface RequestStore {
    * starts. Returns false if it was not filled.
    */
   reopen(id: string): Promise<boolean>;
+  /**
+   * Records that the requester was told everyone available has been asked.
+   * Returns false if that was already recorded, so the notice goes out once.
+   */
+  markEveryoneAsked(id: string, at: Date): Promise<boolean>;
 }
 
 export interface InviteWithRequest {

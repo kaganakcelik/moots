@@ -330,6 +330,23 @@ describe('requests', () => {
     expect(app.messaging.textsTo(kagan.phone)).toHaveLength(1);
   });
 
+  it('tells the requester everyone was asked only once, however many times it looks again', async () => {
+    await hoopers(1);
+    const requestId = idOf(await hoopRequest(2));
+    await app.worker.runUntilIdle();
+    // Wave 2 finds nobody, then moots looks again every hour.
+    await app.advance(10 * MINUTE);
+    for (let i = 0; i < 3; i++) await app.advance(HOUR);
+
+    // Counted in the database rather than in the fake provider, which
+    // remembers send keys forever and hid this bug before.
+    const sent = (await app.deps.store.messages.recent(kagan.id, 50)).filter((m) =>
+      m.body.startsWith("asked everyone who's around"),
+    );
+    expect(sent).toHaveLength(1);
+    expect((await app.deps.store.requests.findById(requestId))!.everyoneAskedAt).not.toBeNull();
+  });
+
   it('keeps inviting after the group chat starts, and adds later yeses to it', async () => {
     const people = await hoopers(8);
     const requestId = idOf(await hoopRequest(3));

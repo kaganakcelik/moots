@@ -94,6 +94,8 @@ export interface MeetupRequest {
   /** When moots stops looking and settles with whoever said yes. */
   expiresAt: Date;
   groupChatId: string | null;
+  /** When the requester was told everyone available had been asked. */
+  everyoneAskedAt: Date | null;
   /** The line the group chat was created on. */
   groupLinePhone: string | null;
   createdAt: Date;

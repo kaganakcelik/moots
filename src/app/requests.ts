@@ -298,7 +298,10 @@ export async function sendWave(deps: Deps, requestId: string, wave: number): Pro
     // until it starts: say so once, then look again later, since new people
     // sign up and daily invite limits reset.
     const requester = await store.users.findById(request.requesterId);
-    if (requester) {
+    // Recorded before sending, so a restart or retry can never send it twice.
+    // The idempotency key alone was not enough: the provider only remembers
+    // keys in memory, which a redeploy wipes.
+    if (requester && (await store.requests.markEveryoneAsked(requestId, now))) {
       await sendText(
         deps,
         requester,

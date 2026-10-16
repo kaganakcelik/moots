@@ -139,6 +139,9 @@ export const requests = pgTable(
     status: text('status').$type<RequestStatus>().notNull().default('open'),
     expiresAt: instant('expires_at').notNull(),
     groupChatId: text('group_chat_id'),
+    // When the requester was told everyone available had been asked. Kept in
+    // the database so the notice goes out once, even across restarts.
+    everyoneAskedAt: instant('everyone_asked_at'),
     // The line the group chat was created on; later sends into the chat must use it.
     groupLinePhone: text('group_line_phone'),
     createdAt: instant('created_at').notNull(),

@@ -220,6 +220,14 @@ function requestStore(db: Db): RequestStore {
         .returning({ id: requests.id });
       return rows.length > 0;
     },
+    async markEveryoneAsked(id, at) {
+      const rows = await db
+        .update(requests)
+        .set({ everyoneAskedAt: at })
+        .where(and(eq(requests.id, id), isNull(requests.everyoneAskedAt)))
+        .returning({ id: requests.id });
+      return rows.length > 0;
+    },
     async reopen(id) {
       const rows = await db
         .update(requests)
