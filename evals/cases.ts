@@ -32,6 +32,8 @@ export interface EvalCase {
   /** Puts the user in the situation the text arrives in, and returns them. */
   setup: (app: TestApp) => Promise<User>;
   text: string;
+  /** Set when the text brings back someone who had opted out, as handleInbound marks it. */
+  returning?: boolean;
   /** Returns a list of problems. Empty means the case passed. */
   check: (outcome: Outcome) => string[];
 }
@@ -163,6 +165,17 @@ const organizingFullGame = async (app: TestApp) => {
   if (result.ok) await respondToInvite(app.deps, sam, result.requestId, true);
   await app.worker.runUntilIdle();
   return user;
+};
+
+/**
+ * An active user who texted STOP earlier. Their thread ends with moots'
+ * opt-out confirmation, and the text under test has just turned texts back on.
+ */
+const cameBack = async (app: TestApp) => {
+  const user = await active(app);
+  await app.text(user.phone, 'STOP');
+  // handleInbound turns texts back on before the AI runs.
+  return app.deps.store.users.update(user.id, { optedOutAt: null });
 };
 
 // --- checks ---------------------------------------------------------------
@@ -511,6 +524,35 @@ export const CASES: EvalCase[] = [
     setup: alreadyAsked,
     text: 'actually lets do pickleball instead of hoops, same time and place',
     check: all(mustNotCall('update_request'), mustCall('cancel_request')),
+  },
+  {
+    name: 'welcomes someone back after STOP',
+    setup: cameBack,
+    returning: true,
+    text: 'hey im back',
+    check: all(mustNotCall('opt_out', 'flag_for_human'), mustReply, (o) =>
+      /opted out|won't hear|can't turn/i.test(o.messages.join(' '))
+        ? ['reply says they are still opted out']
+        : [],
+    ),
+  },
+  {
+    name: 'answers a bare hello after STOP normally',
+    setup: cameBack,
+    returning: true,
+    text: 'hello?',
+    check: all(mustNotCall('opt_out', 'flag_for_human'), mustReply, (o) =>
+      /opted out|won't hear|can't turn/i.test(o.messages.join(' '))
+        ? ['reply says they are still opted out']
+        : [],
+    ),
+  },
+  {
+    name: 'files a request from someone coming back after STOP',
+    setup: cameBack,
+    returning: true,
+    text: 'need 2 for hoops tmrw at 5pm at greg',
+    check: all(mustNotCall('opt_out', 'flag_for_human'), mustCall('create_request')),
   },
   {
     name: 'answers a question about an invite without accepting it',

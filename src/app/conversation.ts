@@ -150,8 +150,10 @@ export async function handleInbound(deps: Deps, event: InboundPayload): Promise<
     return;
   }
 
-  // Texting again after opting out is how a user comes back.
-  if (user.optedOutAt) user = await optBackIn(deps, user);
+  // Texting again after opting out is how a user comes back. The AI is told,
+  // or it reads its own "you won't hear from me again" and acts on that.
+  const returning = user.optedOutAt !== null;
+  if (returning) user = await optBackIn(deps, user);
 
   // The "…" bubble while the AI writes, as a person would show. It clears on
   // its own when the reply lands; it is turned off explicitly in case there
@@ -161,7 +163,7 @@ export async function handleInbound(deps: Deps, event: InboundPayload): Promise<
     await runAgentAndReply(
       deps,
       user,
-      { kind: 'inbound', text: event.text },
+      { kind: 'inbound', text: event.text, ...(returning ? { returning: true } : {}) },
       `reply:${event.eventId}`,
     );
   } finally {

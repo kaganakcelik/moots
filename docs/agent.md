@@ -17,7 +17,7 @@ The agent has no memory. Each turn it receives one message containing:
 - **The current time**, in Central, with the UTC offset. This is how it turns "tn at 7" into a timestamp.
 - **State**: the user's profile, every upcoming game they are in (`my_games`, as organizer or player, still looking or full), their unanswered invites, invites that closed before they answered (last 24 hours), and their pending check-ins, as JSON read fresh from the database.
 - **Recent messages**: the last 20 texts in the thread.
-- **The trigger**: either the user's new text, or a note that they have gone quiet and a nudge is due.
+- **The trigger**: either the user's new text, or a note that they have gone quiet and a nudge is due. A text that brought someone back after STOP carries a `<returning>` note, so the AI welcomes them instead of acting on its own earlier "you won't hear from me again".
 
 It may call tools, reads their results, and ends the turn by calling `send_reply`:
 

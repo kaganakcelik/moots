@@ -79,8 +79,11 @@ export interface TranscriptLine {
 
 /** Why the agent is being run. */
 export type AgentTrigger =
-  /** The user just sent this text. */
-  | { kind: 'inbound'; text: string }
+  /**
+   * The user just sent this text. `returning` is set when they had opted out
+   * and this text turned moots back on for them.
+   */
+  | { kind: 'inbound'; text: string; returning?: boolean }
   /** The user has not answered moots' last text; write one short nudge. */
   | { kind: 'nudge' };
 

@@ -60,7 +60,11 @@ for (const evalCase of cases) {
     // Wrap the real tool executor to record what the model asked for.
     const execute = createToolExecutor(app.deps, user.id);
     const calls: ToolCall[] = [];
-    const turn = await buildTurn(app.deps, user, { kind: 'inbound', text: evalCase.text });
+    const turn = await buildTurn(app.deps, user, {
+      kind: 'inbound',
+      text: evalCase.text,
+      ...(evalCase.returning ? { returning: true } : {}),
+    });
     const reply = await agent.runTurn(turn, async (name, input) => {
       const result = await execute(name, input);
       calls.push({ name, input: (input ?? {}) as Record<string, unknown>, result });

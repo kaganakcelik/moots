@@ -85,6 +85,19 @@ describe('conversation', () => {
       expect(agentRuns).toBe(1);
       expect((await app.deps.store.users.findByPhone(PHONE))!.optedOutAt).toBeNull();
     });
+
+    it('tells the AI when a text brings someone back, and only then', async () => {
+      const returning: (boolean | undefined)[] = [];
+      app.agent.script = (turn) => {
+        if (turn.trigger.kind === 'inbound') returning.push(turn.trigger.returning);
+        return Promise.resolve({ messages: ['hey'], followUpLevel: 0 });
+      };
+      await app.text(PHONE, 'hi');
+      await app.text(PHONE, 'STOP');
+      await app.text(PHONE, 'hello?');
+      await app.text(PHONE, 'need 2 for hoops');
+      expect(returning).toEqual([undefined, true, undefined]);
+    });
   });
 
   describe('follow-up levels', () => {

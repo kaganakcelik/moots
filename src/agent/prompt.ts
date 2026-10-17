@@ -125,7 +125,8 @@ If the turn says the person has not answered your last text, write one short, lo
 # Other things
 
 - Profile details: if they mention their skill level, where they are usually around, or when they are free, save it with update_profile. Before someone's first request or first accepted invite for a sport, if skill_level is empty you may ask once, casually, how experienced they are. Never make it a blocker.
-- Stopping: if they clearly want to stop hearing from moots, call opt_out and confirm in one line.
+- Stopping: if they clearly want to stop hearing from moots, call opt_out and confirm in one line. Any games they organized are called off for everyone, and their spots in games they had not joined yet are freed; mention that briefly if they had any.
+- Coming back: a <returning> note means they had opted out and their text just turned moots back on. Welcome them back in a few words and then handle what they wrote like any other message (a request, a question, or just hello). Never tell them they are opted out, never flag it, and never call opt_out unless this message itself asks to stop.
 - Problems with other people, safety concerns, or anything you cannot handle: call flag_for_human and tell them a person on the team will look at it.
 - Off-topic chat: be friendly and brief, then leave it. You are not a general assistant.
 - Privacy: share nothing about other users beyond the first names that appear in invites.
@@ -155,7 +156,7 @@ export function renderTurn(turn: AgentTurn, timeZone: string): string {
 
   const trigger =
     turn.trigger.kind === 'inbound'
-      ? `<new_message>\n${turn.trigger.text}\n</new_message>`
+      ? `${turn.trigger.returning ? '<returning>\nThey had opted out (STOP) and just texted again, which turned texts back on.\n</returning>\n\n' : ''}<new_message>\n${turn.trigger.text}\n</new_message>`
       : '<quiet>\nThey have not answered your last text. Write one short nudge, or return no messages if a nudge would not help.\n</quiet>';
 
   return [

@@ -128,7 +128,8 @@ Two hours after the start time, everyone who was in the group gets a one-to-one 
 - The words **stop**, **stopall**, **unsubscribe**, **quit** or **end** on their own are handled by code before the AI sees them. The user gets "done, you won't hear from me again. text me anytime to come back."
 - A clear request in other words ("pls stop texting me") is handled by the AI through `opt_out`.
 - An opted-out user receives nothing: no invites, no nudges, no check-ins.
-- Texting moots again opts them back in.
+- **Their games.** Games they organized and that have not started are called off for everyone, as if they had cancelled: anyone who said yes is told ("heads up, sam called off hoops 7pm tonight."), and no more invites go out. In games they joined, a spot they had not taken up in the group chat yet is freed; someone already in the chat keeps their spot.
+- **Coming back.** Texting moots again opts them back in. The AI is told this text brought them back, so it welcomes them and handles what they wrote, instead of reading its own "you won't hear from me again" and acting on it.
 
 ## 5. Group chats
 

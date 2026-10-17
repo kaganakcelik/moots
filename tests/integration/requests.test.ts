@@ -734,6 +734,51 @@ describe('requests', () => {
     });
   });
 
+  describe('an organizer who opts out', () => {
+    it('quietly calls off a game nobody has joined', async () => {
+      const people = await hoopers(3);
+      const requestId = idOf(await hoopRequest(2));
+      await app.worker.runUntilIdle();
+      app.messaging.texts.length = 0;
+
+      await app.text(kagan.phone, 'STOP');
+      expect((await app.deps.store.requests.findById(requestId))!.status).toBe('cancelled');
+      for (const p of people) expect(app.messaging.textsTo(p.phone)).toHaveLength(0);
+      // No more invites later either.
+      await app.advance(HOUR);
+      for (const p of people) expect(app.messaging.textsTo(p.phone)).toHaveLength(0);
+    });
+
+    it('calls off a game people are in, tells the group, and drops the check-in', async () => {
+      const [sam] = await hoopers(3);
+      const requestId = idOf(await hoopRequest(1));
+      await app.worker.runUntilIdle();
+      await respondToInvite(app.deps, sam!, requestId, true);
+      await app.worker.runUntilIdle();
+      const chat = app.messaging.groups[0]!;
+
+      await app.text(kagan.phone, 'STOP');
+      expect((await app.deps.store.requests.findById(requestId))!.status).toBe('cancelled');
+      expect(app.messaging.messagesIn(chat.id)).toEqual([
+        'heads up, kagan called off hoops 7pm tonight.',
+      ]);
+      await app.advance(6 * HOUR + MINUTE);
+      expect(app.messaging.texts.filter((t) => t.body.includes('end up happening'))).toHaveLength(
+        0,
+      );
+    });
+
+    it('leaves the game alone when a player in the chat opts out', async () => {
+      const [sam] = await hoopers(3);
+      const requestId = idOf(await hoopRequest(1));
+      await app.worker.runUntilIdle();
+      await respondToInvite(app.deps, sam!, requestId, true);
+      await app.worker.runUntilIdle();
+      await app.text(sam!.phone, 'STOP');
+      expect((await app.deps.store.requests.findById(requestId))!.status).toBe('filled');
+    });
+  });
+
   describe('someone who said yes and then opts out', () => {
     const statusOf = async (requestId: string) =>
       (await app.deps.store.requests.findById(requestId))!.status;

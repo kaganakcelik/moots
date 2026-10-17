@@ -567,17 +567,24 @@ export async function syncGroup(deps: Deps, requestId: string): Promise<void> {
 }
 
 /**
- * Frees the spots of someone who opted out after saying yes, so the game can
- * still fill. Called from `optOut`.
+ * What happens to someone's games when they opt out. Called from `optOut`.
  *
- * Only spots they had not yet taken up in the group chat are freed: someone
- * already in the chat may still come, since STOP means "stop texting me", not
- * "I'm out". A request that had filled reopens and invites resume; one that
- * has started is left alone.
+ * Games they organized and that have not started are called off, exactly as
+ * if they had cancelled: moots can no longer text them, so it should not keep
+ * inviting people on their behalf. Anyone who said yes is told.
+ *
+ * In games they joined, only spots they had not yet taken up in the group chat
+ * are freed: someone already in the chat may still come, since STOP means
+ * "stop texting me", not "I'm out". A request that had filled reopens and
+ * invites resume; one that has started is left alone.
  */
 export async function releaseSpotsOnOptOut(deps: Deps, user: User): Promise<void> {
   const { store } = deps;
   const now = deps.clock.now();
+
+  for (const request of await store.requests.listUpcomingByRequester(user.id, now)) {
+    await cancelRequest(deps, user, request.id);
+  }
 
   for (const { invite, request } of await store.invites.listAcceptedForUser(user.id)) {
     if (invite.addedToGroupAt) continue;
@@ -963,7 +970,8 @@ export async function cancelRequest(
       request.groupChatId,
       text,
       `cancelled:${requestId}`,
-      [user.phone, ...inChat],
+      // An organizer who opted out is not texted, even through a simulated group.
+      [...(user.optedOutAt ? [] : [user.phone]), ...inChat],
       request.groupLinePhone ?? user.linePhone,
     );
     return { ok: true };
