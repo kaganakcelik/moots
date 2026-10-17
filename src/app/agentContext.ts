@@ -8,6 +8,7 @@
 import type { RequestStatus, User } from '../domain/types.js';
 import type { AgentTurn, AgentTrigger, TranscriptLine } from '../ports/services.js';
 import type { Deps } from './deps.js';
+import { freshPendingRequest } from './onboarding.js';
 import { summarizeRequest } from './requests.js';
 
 /** The user's profile and everything currently in flight for them. */
@@ -90,6 +91,8 @@ export async function buildState(deps: Deps, user: User): Promise<Record<string,
       skill_level: user.skillLevel,
       home_area: user.homeArea,
       availability: user.availability,
+      // Something they asked for before signup finished, to pick up once they are set up.
+      request_from_signup: freshPendingRequest(deps, user),
     },
     my_games: games,
     open_invites: openInvites.map(({ invite, request, requesterFirstName }) => ({

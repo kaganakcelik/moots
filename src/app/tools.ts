@@ -29,6 +29,17 @@ const handlers: Handlers = {
   async set_interests(deps, user, input) {
     const result = await onboarding.setInterests(deps, user, input);
     if (!result.ok || !result.onboardingJustCompleted) return result;
+    // Something they asked for during signup is picked up now, instead of the
+    // generic usage example that would otherwise bury it.
+    const pending = onboarding.freshPendingRequest(deps, user);
+    if (pending) {
+      return {
+        ...result,
+        instruction:
+          'Onboarding is complete. Before signing up they asked for the request below. Do not send the usage example. In one short text, say they are set and ask whether they still want it, restating it plainly. If they say yes, call create_request (ask for anything missing); if no, call save_request_for_later with an empty string.',
+        request_from_signup: pending,
+      };
+    }
     // Onboarding ends with exactly one usage example, then moots goes quiet.
     return {
       ...result,
@@ -39,6 +50,9 @@ const handlers: Handlers = {
       ...(deps.tosUrl ? { terms_link: deps.tosUrl } : {}),
     };
   },
+
+  save_request_for_later: (deps, user, input) =>
+    onboarding.saveRequestForLater(deps, user, input.request),
 
   async create_request(deps, user, input) {
     const startsAt = new Date(input.starts_at);

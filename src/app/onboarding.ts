@@ -248,3 +248,40 @@ export async function optOut(deps: Deps, user: User): Promise<User> {
 export async function optBackIn(deps: Deps, user: User): Promise<User> {
   return deps.store.users.update(user.id, { optedOutAt: null });
 }
+
+/** Longest request kept from signup, in the person's words. */
+const PENDING_REQUEST_MAX_CHARS = 200;
+
+export type SaveRequestResult =
+  { ok: true; saved: boolean } | { ok: false; reason: 'already_signed_up' };
+
+/**
+ * Keeps something a person asked for before they finished signing up ("need 2
+ * for hoops tonight"), so it is picked up once they are set up rather than
+ * promised and forgotten. An empty request forgets it (they no longer want it).
+ * Someone already signed up files requests directly instead.
+ */
+export async function saveRequestForLater(
+  deps: Deps,
+  user: User,
+  request: string,
+): Promise<SaveRequestResult> {
+  const text = request.trim().slice(0, PENDING_REQUEST_MAX_CHARS);
+  if (!text) {
+    await deps.store.users.update(user.id, { pendingRequest: null, pendingRequestAt: null });
+    return { ok: true, saved: false };
+  }
+  if (user.onboardingStep === 'active') return { ok: false, reason: 'already_signed_up' };
+  await deps.store.users.update(user.id, {
+    pendingRequest: text,
+    pendingRequestAt: deps.clock.now(),
+  });
+  return { ok: true, saved: true };
+}
+
+/** A request saved during signup, if it is recent enough to still mean anything. */
+export function freshPendingRequest(deps: Deps, user: User): string | null {
+  if (!user.pendingRequest || !user.pendingRequestAt) return null;
+  const age = deps.clock.now().getTime() - user.pendingRequestAt.getTime();
+  return age <= deps.settings.pendingRequestTtlMs ? user.pendingRequest : null;
+}

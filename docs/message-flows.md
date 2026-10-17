@@ -27,6 +27,7 @@ Things that can happen along the way:
 - **Address already used.** `email_taken`: one address backs one account.
 - **Link expired.** Links last one hour. The page tells them to text "resend".
 - **Vague interests.** "sports" maps to nothing, so the AI asks which ones.
+- **Asking for something before signing up.** "need 2 for hoops tonight at 7 at greg" as a first text: `save_request_for_later` keeps it on the user's record and the AI carries on with the current step. When `set_interests` finishes signup, its result returns the saved request instead of the usage example, and the AI asks "you're set. still want 2 for hoops at greg tonight at 7?" A yes files it with `create_request`, which clears it; a no clears it with an empty `save_request_for_later`. A saved request older than 24 hours is ignored, since the plan has passed.
 
 ### Why the link has a button
 

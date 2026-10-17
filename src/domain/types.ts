@@ -37,6 +37,9 @@ export interface User {
    * shared pool, or before their first text.
    */
   linePhone: string | null;
+  /** Something they asked for before signup finished, in their words. */
+  pendingRequest: string | null;
+  pendingRequestAt: Date | null;
   createdAt: Date;
 }
 

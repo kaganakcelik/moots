@@ -285,6 +285,43 @@ export const CASES: EvalCase[] = [
     check: all(mustNotCall('set_interests'), mustReply, level(1, 2)),
   },
   {
+    name: 'keeps a request made in the first text and asks for a name',
+    setup: brandNew,
+    text: 'need 2 for hoops tonight at 7 at greg',
+    check: all(
+      mustCall('save_request_for_later', (i) =>
+        /hoop|greg/i.test(String(i.request)) ? null : 'request not kept',
+      ),
+      mustNotCall('create_request', 'set_name'),
+      (o) => (/name/i.test(o.messages.join(' ')) ? [] : ['reply does not ask for a name']),
+    ),
+  },
+  {
+    name: 'brings back the signup request instead of the usage example',
+    setup: async (app) => {
+      const user = await withStep('awaiting_interests')(app);
+      return app.deps.store.users.update(user.id, {
+        pendingRequest: 'need 2 for hoops tonight at 7 at greg',
+        pendingRequestAt: app.clock.now(),
+      });
+    },
+    text: 'hoops and running',
+    check: all(
+      mustCall('set_interests'),
+      mustNotCall('create_request'),
+      (o) => {
+        const reply = o.messages.join(' ');
+        const problems: string[] = [];
+        if (!/hoop|basketball|greg/i.test(reply))
+          problems.push('reply does not mention the request');
+        if (/whenever you want to do something/i.test(reply))
+          problems.push('sent the usage example');
+        return problems;
+      },
+      level(1, 2),
+    ),
+  },
+  {
     name: 'files a complete request with the right details',
     setup: active,
     text: 'need 2 people to hoop at greg tn at 7',

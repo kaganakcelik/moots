@@ -50,6 +50,10 @@ export const users = pgTable('users', {
   availability: text('availability'),
   // Our number this person texts. With several lines, replies must come from it.
   linePhone: text('line_phone'),
+  // Something they asked for before they finished signing up, in their words,
+  // so it can be picked up once they are set up instead of being forgotten.
+  pendingRequest: text('pending_request'),
+  pendingRequestAt: instant('pending_request_at'),
   createdAt: instant('created_at').notNull(),
 });
 

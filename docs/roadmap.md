@@ -13,7 +13,7 @@ What to do next, in order, and what was left out on purpose.
    - ~~Changing a request re-invites the same people.~~ Done 2026-10-17: `update_request` edits the same request and tells everyone involved.
    - ~~Coming back after STOP is unreliable.~~ Done 2026-10-17: the AI is told when a text brings someone back.
    - ~~A requester who texts STOP leaves their game running.~~ Done 2026-10-17: their upcoming games are called off and anyone in them is told.
-   - A request made during onboarding is dropped.
+   - ~~A request made during onboarding is dropped.~~ Done 2026-10-17: it is saved and brought back when signup finishes.
    - Rapid-fire texts each get their own reply.
 4. **Upgrade Photon to Business and deploy.** Follow the checklist in [photon.md](photon.md#moving-from-free-shared-number-to-business-dedicated-number), then "First deploy" in [operations.md](operations.md).
 5. **Two-phone test.** Onboard two real phones, file a request from one, accept from the other, confirm a real group chat appears.

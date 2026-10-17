@@ -222,6 +222,11 @@ export async function createRequest(
     createdAt: now,
   });
 
+  // A request saved during signup has now been filed (or replaced by this one).
+  if (user.pendingRequest) {
+    await store.users.update(user.id, { pendingRequest: null, pendingRequestAt: null });
+  }
+
   const candidates = await store.invites.findCandidates(
     request.id,
     new Date(now.getTime() - DAY_MS),

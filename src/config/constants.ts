@@ -64,6 +64,9 @@ export const DEFAULT_SETTINGS = {
    */
   closedInviteLookbackMs: 24 * HOUR,
 
+  /** How long a request made during signup is kept to pick up afterwards. */
+  pendingRequestTtlMs: 24 * HOUR,
+
   /** Lifetime of an emailed verification link. */
   verificationTtlMs: 1 * HOUR,
   /** Most verification emails one user can trigger per hour. */

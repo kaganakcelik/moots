@@ -33,6 +33,7 @@ One row per phone number.
 | `opted_out_at`                             | Set means send nothing. Data is kept so they can return.                                                                                                                                                                                          |
 | `skill_level`, `home_area`, `availability` | Empty until asked for, right before a first match                                                                                                                                                                                                 |
 | `line_phone`                               | Our number this person texts. Every reply is sent from it, so with several Photon lines nobody hears from an unfamiliar number. Null on the shared pool. Updated on each inbound text. See [photon.md](photon.md#lines-why-every-send-names-one). |
+| `pending_request`, `pending_request_at`    | Something the person asked for before finishing signup, in their words, and when. Brought up when signup completes; ignored after 24 hours; cleared when they file a request or say no.                                                           |
 
 A row with only a phone and `awaiting_name` is someone who texted once and never answered. Counting those gives the drop-off at the first question.
 

@@ -43,6 +43,8 @@ export interface UserStore {
         | 'homeArea'
         | 'availability'
         | 'linePhone'
+        | 'pendingRequest'
+        | 'pendingRequestAt'
       >
     >,
   ): Promise<User>;

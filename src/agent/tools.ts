@@ -38,6 +38,11 @@ export const TOOLS = {
       other: z.array(z.string()).describe('Things they named that are not on the list.'),
     }),
   },
+  save_request_for_later: {
+    description:
+      'For someone not signed up yet: keep what they asked for ("need 2 for hoops tonight at 7 at greg"), in their words, so you can pick it up once signup is done instead of forgetting it. Pass an empty string to forget it when they say they no longer want it.',
+    input: z.object({ request: z.string() }),
+  },
   create_request: {
     description:
       'Start looking for people for something the user wants to do. Only call once you know the activity, how many OTHER people they want, when, and where (a public or shared place); ask one short question for anything missing. Code checks what they typed before anyone sees it, then invites people and starts a group chat at the first yes. The result tells you how many people could be invited, or why nothing was filed.',
