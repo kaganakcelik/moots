@@ -74,5 +74,57 @@ describe('http', () => {
         users: { total: 1, verified: 1, onboarded: 1, optedOut: 0 },
       });
     });
+
+    describe('send', () => {
+      const send = (payload: unknown, token = ADMIN) =>
+        http.request('/admin/send', {
+          method: 'POST',
+          headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+      const NOTE = 'hey david, did the email come through?';
+
+      it('texts an existing user, keeps it in their history and never nudges', async () => {
+        const { user } = await app.deps.store.users.findOrCreateByPhone(PHONE, app.clock.now());
+        const response = await send({ phone: PHONE, body: `  ${NOTE} ` });
+        expect(response.status).toBe(200);
+        expect(app.messaging.textsTo(PHONE)).toEqual([NOTE]);
+        expect(await app.deps.store.messages.latest(user.id)).toMatchObject({
+          kind: 'admin',
+          body: NOTE,
+          followUpLevel: 0,
+        });
+
+        await app.advance(12 * 60 * MINUTE);
+        expect(app.messaging.textsTo(PHONE)).toEqual([NOTE]);
+      });
+
+      it('needs the token', async () => {
+        await app.deps.store.users.findOrCreateByPhone(PHONE, app.clock.now());
+        expect((await send({ phone: PHONE, body: NOTE }, 'nope')).status).toBe(401);
+        expect(app.messaging.texts).toHaveLength(0);
+      });
+
+      it('refuses an unknown number without creating anyone', async () => {
+        expect((await send({ phone: PHONE, body: NOTE })).status).toBe(404);
+        expect(await app.deps.store.users.findByPhone(PHONE)).toBeNull();
+        expect(app.messaging.texts).toHaveLength(0);
+      });
+
+      it('never texts someone who opted out', async () => {
+        const { user } = await app.deps.store.users.findOrCreateByPhone(PHONE, app.clock.now());
+        await app.deps.store.users.update(user.id, { optedOutAt: app.clock.now() });
+        expect((await send({ phone: PHONE, body: NOTE })).status).toBe(409);
+        expect(app.messaging.texts).toHaveLength(0);
+      });
+
+      it('rejects a missing, empty or overlong body', async () => {
+        await app.deps.store.users.findOrCreateByPhone(PHONE, app.clock.now());
+        expect((await send({ phone: PHONE })).status).toBe(400);
+        expect((await send({ phone: PHONE, body: '   ' })).status).toBe(400);
+        expect((await send({ phone: PHONE, body: 'x'.repeat(501) })).status).toBe(400);
+        expect(app.messaging.texts).toHaveLength(0);
+      });
+    });
   });
 });

@@ -5,6 +5,7 @@
  *   POST /verify/:token    the confirm button (verifies)
  *   GET  /health           liveness check for the host
  *   GET  /admin/*          metrics and flags, behind a bearer token
+ *   POST /admin/send       one text from moots to one existing user, same token
  *
  * Inbound texts do not come through HTTP: Photon delivers them over the SDK
  * stream that main.ts consumes. Handlers here do as little as possible:
@@ -13,6 +14,8 @@
  */
 import { timingSafeEqual } from 'node:crypto';
 import { Hono } from 'hono';
+import { z } from 'zod';
+import { sendAdminText } from '../app/admin.js';
 import type { Deps } from '../app/deps.js';
 import { checkVerificationLink, confirmVerification } from '../app/onboarding.js';
 import { confirmPage, problemPage, successPage } from './pages.js';
@@ -24,6 +27,8 @@ export interface HttpOptions {
   /** Our number, for the "Back to iMessage" button. */
   smsNumber: string | null;
 }
+
+const AdminSendBody = z.object({ phone: z.string(), body: z.string() });
 
 function tokensMatch(given: string, expected: string): boolean {
   const a = Buffer.from(given);
@@ -61,6 +66,18 @@ export function createHttpApp(options: HttpOptions): Hono {
 
   app.get('/admin/metrics', async (c) => c.json(await deps.store.metrics()));
   app.get('/admin/flags', async (c) => c.json(await deps.store.flags.listOpen()));
+
+  app.post('/admin/send', async (c) => {
+    const parsed = AdminSendBody.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ ok: false, reason: 'invalid_body' }, 400);
+    const result = await sendAdminText(deps, parsed.data.phone, parsed.data.body);
+    if (result.ok) {
+      deps.log.info({ phone: parsed.data.phone }, 'admin text sent');
+      return c.json(result);
+    }
+    const status = { invalid_body: 400, unknown_user: 404, opted_out: 409 } as const;
+    return c.json(result, status[result.reason]);
+  });
 
   app.onError((error, c) => {
     deps.log.error({ path: c.req.path, err: String(error) }, 'request failed');

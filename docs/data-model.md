@@ -57,13 +57,13 @@ Inbound one-to-one texts as received from Photon's message stream (the space and
 
 Every text in and out of every one-to-one thread.
 
-| Column            | Notes                                                                                              |
-| ----------------- | -------------------------------------------------------------------------------------------------- |
-| `seq`             | Insertion order. Used for ordering, because timestamps can tie when several texts go out together. |
-| `direction`       | `inbound` or `outbound`                                                                            |
-| `kind`            | `user`, `agent` (written by Claude), `template`, `invite` or `nudge`                               |
-| `follow_up_level` | 0, 1 or 2                                                                                          |
-| `request_id`      | The request a text is about, when there is one                                                     |
+| Column            | Notes                                                                                                           |
+| ----------------- | --------------------------------------------------------------------------------------------------------------- |
+| `seq`             | Insertion order. Used for ordering, because timestamps can tie when several texts go out together.              |
+| `direction`       | `inbound` or `outbound`                                                                                         |
+| `kind`            | `user`, `agent` (written by Claude), `template`, `invite`, `nudge` or `admin` (sent by hand with `/admin/send`) |
+| `follow_up_level` | 0, 1 or 2                                                                                                       |
+| `request_id`      | The request a text is about, when there is one                                                                  |
 
 This table is the agent's conversation history, the audit trail, and the source for reply-rate metrics.
 

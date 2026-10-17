@@ -53,7 +53,7 @@ export interface Interests {
 export type MessageDirection = 'inbound' | 'outbound';
 
 /** Who wrote an outbound text: the AI, a fixed template, or a nudge. */
-export type MessageKind = 'user' | 'agent' | 'template' | 'invite' | 'nudge';
+export type MessageKind = 'user' | 'agent' | 'template' | 'invite' | 'nudge' | 'admin';
 
 export interface Message {
   id: string;

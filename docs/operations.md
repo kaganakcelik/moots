@@ -63,12 +63,24 @@ The worker serializes each user's texts in process memory. Two instances could h
 
 ## Admin endpoints
 
-Both need `Authorization: Bearer <ADMIN_TOKEN>`.
+All need `Authorization: Bearer <ADMIN_TOKEN>`.
 
 ```
 curl -H "Authorization: Bearer $ADMIN_TOKEN" https://go.bemoots.com/admin/metrics
 curl -H "Authorization: Bearer $ADMIN_TOKEN" https://go.bemoots.com/admin/flags
 ```
+
+### Texting one user by hand
+
+For checking on someone, like a person stuck at signup. It goes through `sendText`, so it is sent from their line, saved in their history (kind `admin`, so the AI sees it if they reply), never nudged, and never sent to someone who opted out. It only texts an existing user, one at a time, up to 500 characters.
+
+```
+curl -X POST https://go.bemoots.com/admin/send \
+  -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
+  -d '{"phone":"+15125551234","body":"hey, did the verification email come through?"}'
+```
+
+It returns `{"ok":true}`, or 404 `unknown_user`, 409 `opted_out`, or 400 `invalid_body`. The same text to the same person within a minute is sent once, so a retried command does not double-text.
 
 ### Reading the metrics
 
