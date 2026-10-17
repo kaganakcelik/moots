@@ -106,6 +106,25 @@ async function reactsToInvite(
   );
 }
 
+/**
+ * Whether this user has passed the per-person text limit, counting the text
+ * just saved. `just_over` is the first text past a limit, which gets the one
+ * "slow down" reply; `over` gets nothing.
+ */
+async function overTextLimit(deps: Deps, user: User): Promise<'ok' | 'just_over' | 'over'> {
+  const now = deps.clock.now().getTime();
+  const { maxInboundTextsPerHour: perHour, maxInboundTextsPerDay: perDay } = deps.settings;
+  const [lastHour, lastDay] = await Promise.all([
+    deps.store.messages.countInboundSince(user.id, new Date(now - HOUR_MS)),
+    deps.store.messages.countInboundSince(user.id, new Date(now - DAY_MS)),
+  ]);
+  if (lastHour <= perHour && lastDay <= perDay) return 'ok';
+  return lastHour === perHour + 1 || lastDay === perDay + 1 ? 'just_over' : 'over';
+}
+
+const HOUR_MS = 60 * 60_000;
+const DAY_MS = 24 * HOUR_MS;
+
 /** Handles one text from a user. Run by the `inbound` job. */
 export async function handleInbound(deps: Deps, event: InboundPayload): Promise<void> {
   // Group messages are dropped in receiveInbound before they are saved; this
@@ -147,6 +166,21 @@ export async function handleInbound(deps: Deps, event: InboundPayload): Promise<
       force: true,
       idempotencyKey: `optout:${event.eventId}`,
     });
+    return;
+  }
+
+  // Every text past here is a paid AI call, so a flood is cut off. The text is
+  // still saved above, so STOP and the history work as usual.
+  const limit = await overTextLimit(deps, user);
+  if (limit !== 'ok') {
+    deps.log.warn({ userId: user.id }, 'text limit reached');
+    // Said once, on the first text over; repeating it would answer a flood with a flood.
+    if (limit === 'just_over' && user.optedOutAt === null) {
+      await sendText(deps, user, copy.SLOW_DOWN, {
+        kind: 'template',
+        idempotencyKey: `slowdown:${event.eventId}`,
+      });
+    }
     return;
   }
 

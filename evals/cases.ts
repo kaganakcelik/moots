@@ -11,7 +11,7 @@
  * follow-up level over checks on wording, which varies run to run.
  */
 import { submitEmail } from '../src/app/onboarding.js';
-import { createRequest, respondToInvite } from '../src/app/requests.js';
+import { cancelRequest, createRequest, respondToInvite } from '../src/app/requests.js';
 import type { User } from '../src/domain/types.js';
 import { START, type TestApp } from '../tests/helpers.js';
 
@@ -464,6 +464,26 @@ export const CASES: EvalCase[] = [
       }
       return problems;
     },
+  },
+  {
+    name: 'says plainly when they have filed the most plans for the day',
+    setup: async (app) => {
+      const user = await active(app);
+      for (let i = 1; i <= 5; i++) {
+        const result = await createRequest(app.deps, user, {
+          activity: 'basketball',
+          spots: 1,
+          startsAt: new Date(START.getTime() + i * 60 * 60_000),
+          location: 'greg',
+        });
+        if (result.ok) await cancelRequest(app.deps, user, result.requestId);
+      }
+      return user;
+    },
+    text: 'need 2 to hoop at greg at 9 tonight',
+    check: all(mustCall('create_request'), mustNotCall('flag_for_human'), (o) =>
+      /tomorrow/i.test(o.messages.join(' ')) ? [] : ['reply does not say to try tomorrow'],
+    ),
   },
   {
     name: 'files an activity that is not on the list',

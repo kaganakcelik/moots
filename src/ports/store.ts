@@ -98,6 +98,8 @@ export interface MessageStore {
   recent(userId: string, limit: number): Promise<Message[]>;
   /** The newest message of any direction, used to tell whether a nudge is still relevant. */
   latest(userId: string): Promise<Message | null>;
+  /** How many texts the user sent since a time, for the per-person text limit. */
+  countInboundSince(userId: string, since: Date): Promise<number>;
 }
 
 export interface NewRequest {
@@ -127,6 +129,8 @@ export interface RequestStore {
   create(request: NewRequest): Promise<MeetupRequest>;
   findById(id: string): Promise<MeetupRequest | null>;
   listOpenByRequester(userId: string): Promise<MeetupRequest[]>;
+  /** How many requests the user filed since a time, cancelled ones included. */
+  countCreatedByRequesterSince(userId: string, since: Date): Promise<number>;
   /**
    * This user's requests that are still looking or already filled, starting
    * between `from` and `to`. Used to catch the same request filed twice.

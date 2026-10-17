@@ -183,6 +183,19 @@ function messageStore(db: Db): MessageStore {
           .orderBy(desc(messages.seq))
           .limit(1),
       ),
+    async countInboundSince(userId, since) {
+      const rows = await db
+        .select({ n: count() })
+        .from(messages)
+        .where(
+          and(
+            eq(messages.userId, userId),
+            eq(messages.direction, 'inbound'),
+            gte(messages.createdAt, since),
+          ),
+        );
+      return rows[0]?.n ?? 0;
+    },
   };
 }
 
@@ -199,6 +212,13 @@ function requestStore(db: Db): RequestStore {
         .from(requests)
         .where(and(eq(requests.requesterId, userId), eq(requests.status, 'open')))
         .orderBy(asc(requests.startsAt)),
+    async countCreatedByRequesterSince(userId, since) {
+      const rows = await db
+        .select({ n: count() })
+        .from(requests)
+        .where(and(eq(requests.requesterId, userId), gte(requests.createdAt, since)));
+      return rows[0]?.n ?? 0;
+    },
     listLiveByRequesterStartingBetween: (userId, from, to) =>
       db
         .select()

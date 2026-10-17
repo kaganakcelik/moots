@@ -38,7 +38,7 @@ Reports reach the team through `flag_for_human`, and someone must read `/admin/f
 
 ### Prompt injection
 
-Users can type instructions aimed at the model. The design limits the damage (the agent cannot text others or bypass code-enforced rules), but an injection could still make the agent say something off-brand to that same user, or file requests as them, up to the limit of 2 open requests.
+Users can type instructions aimed at the model. The design limits the damage (the agent cannot text others or bypass code-enforced rules), but an injection could still make the agent say something off-brand to that same user, or file requests as them, up to the limits of 2 open requests and 5 a day.
 
 ## Technical limits
 

@@ -94,6 +94,8 @@ export type CreateRequestResult =
         | 'in_the_past'
         | 'too_far_ahead'
         | 'too_many_open_requests'
+        /** They filed the daily maximum in the last 24 hours, cancelled ones included. */
+        | 'too_many_requests'
         /** They already have this going: same activity, starting within half an hour. See `existing`. */
         | 'duplicate_request'
         /** It is quiet hours and the event starts before invites could go out. */
@@ -163,6 +165,13 @@ export async function createRequest(
       existing: { ...summarizeRequest(deps, repeat), status: repeat.status },
     };
   }
+
+  // Checked before the content checks, which cost an AI call each.
+  const filedToday = await store.requests.countCreatedByRequesterSince(
+    user.id,
+    new Date(now.getTime() - DAY_MS),
+  );
+  if (filedToday >= settings.maxRequestsPerDay) return { ok: false, reason: 'too_many_requests' };
 
   const open = await store.requests.listOpenByRequester(user.id);
   if (open.length >= MAX_OPEN_REQUESTS_PER_USER) {

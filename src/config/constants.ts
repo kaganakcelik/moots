@@ -72,6 +72,21 @@ export const DEFAULT_SETTINGS = {
   /** Most verification emails one user can trigger per hour. */
   maxVerificationEmailsPerHour: 3,
 
+  /**
+   * Texts from one person the AI answers per rolling hour and day. Every text
+   * is a paid AI call; normal use (signup plus a request) is about 10, so
+   * these only catch someone flooding the line. Past either, one fixed "slow
+   * down" text, then silence. STOP always works.
+   */
+  maxInboundTextsPerHour: 30,
+  maxInboundTextsPerDay: 100,
+  /**
+   * Requests one person can file per rolling day, cancelled ones included.
+   * The open-request limit alone lets someone file, cancel and refile all
+   * day, and every filing spends other people's daily invites.
+   */
+  maxRequestsPerDay: 5,
+
   /** How many recent texts the agent is shown as conversation history. */
   agentHistoryLimit: 20,
 
