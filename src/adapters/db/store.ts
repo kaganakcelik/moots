@@ -240,6 +240,10 @@ function requestStore(db: Db): RequestStore {
           ),
         )
         .orderBy(asc(requests.startsAt)),
+    async update(id, patch) {
+      const rows = await db.update(requests).set(patch).where(eq(requests.id, id)).returning();
+      return must(rows[0], 'request update');
+    },
     async markEveryoneAsked(id, at) {
       const rows = await db
         .update(requests)

@@ -42,6 +42,8 @@ export const WavePayload = z.object({ requestId: z.string(), wave: z.number().in
 export const SettlePayload = z.object({ requestId: z.string() });
 /** Bring a request's group chat up to date with everyone who has said yes. */
 export const GroupPayload = z.object({ requestId: z.string() });
+/** Tell the people involved that the organizer changed the plan. */
+export const UpdateNoticePayload = z.object({ requestId: z.string(), updatedAt: z.string() });
 /** Ask everyone in a meetup whether it happened. */
 export const CheckinPayload = z.object({ requestId: z.string() });
 
@@ -51,6 +53,7 @@ export const JOB_KINDS = {
   wave: 'wave',
   settle: 'settle',
   group: 'group',
+  updateNotice: 'update_notice',
   checkin: 'checkin',
 } as const;
 

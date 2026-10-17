@@ -38,20 +38,21 @@ The first version asked for the reply as structured output (a JSON schema on the
 
 ## Tools
 
-| Tool                  | Does                                            | Enforced by code                                                                                   |
-| --------------------- | ----------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `set_name`            | Saves a first name                              | Keeps the first word, letters only                                                                 |
-| `submit_email`        | Emails a verification link                      | UT rule, one address per account, 3 emails an hour                                                 |
-| `resend_verification` | Sends a fresh link                              | Same limits; old link is killed                                                                    |
-| `set_interests`       | Replaces the user's interests                   | Email must be verified; activities must be from the list                                           |
-| `create_request`      | Starts looking for people                       | Onboarding complete, 1 to 10 people, sane time, 2 open requests max                                |
-| `cancel_request`      | Calls off a game the user organized             | Must be theirs, looking or full, and not yet started                                               |
-| `leave_game`          | Takes the user out of a game they said yes to   | Not their own game, not yet started; removes them from the chat, tells the group, reopens the spot |
-| `respond_to_invite`   | Records a yes or no                             | A yes only gets a spot if one is left                                                              |
-| `report_checkin`      | Records whether they attended                   | Must have been asked                                                                               |
-| `update_profile`      | Saves skill level, area, availability, name fix | Length limits                                                                                      |
-| `opt_out`             | Stops all texts                                 |                                                                                                    |
-| `flag_for_human`      | Hands something to the team                     |                                                                                                    |
+| Tool                  | Does                                                                      | Enforced by code                                                                                                                            |
+| --------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `set_name`            | Saves a first name                                                        | Keeps the first word, letters only                                                                                                          |
+| `submit_email`        | Emails a verification link                                                | UT rule, one address per account, 3 emails an hour                                                                                          |
+| `resend_verification` | Sends a fresh link                                                        | Same limits; old link is killed                                                                                                             |
+| `set_interests`       | Replaces the user's interests                                             | Email must be verified; activities must be from the list                                                                                    |
+| `create_request`      | Starts looking for people                                                 | Onboarding complete, 1 to 10 people, sane time, 2 open requests max                                                                         |
+| `cancel_request`      | Calls off a game the user organized                                       | Must be theirs, looking or full, and not yet started                                                                                        |
+| `update_request`      | Changes time, place, game name, note or size of a game the user organized | Same request, so nobody is re-invited; same time and content checks as a new request; size can't drop below who's in; activity can't change |
+| `leave_game`          | Takes the user out of a game they said yes to                             | Not their own game, not yet started; removes them from the chat, tells the group, reopens the spot                                          |
+| `respond_to_invite`   | Records a yes or no                                                       | A yes only gets a spot if one is left                                                                                                       |
+| `report_checkin`      | Records whether they attended                                             | Must have been asked                                                                                                                        |
+| `update_profile`      | Saves skill level, area, availability, name fix                           | Length limits                                                                                                                               |
+| `opt_out`             | Stops all texts                                                           |                                                                                                                                             |
+| `flag_for_human`      | Hands something to the team                                               |                                                                                                                                             |
 
 Every tool returns a small result object (`{ ok: true, ... }` or `{ ok: false, reason: '...' }`). The agent reads it and explains the outcome in its own words. This is why use cases return results for expected failures instead of throwing.
 

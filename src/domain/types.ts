@@ -96,6 +96,8 @@ export interface MeetupRequest {
   groupChatId: string | null;
   /** When the requester was told everyone available had been asked. */
   everyoneAskedAt: Date | null;
+  /** When the organizer last edited the time, place, note, game name or size. */
+  updatedAt: Date | null;
   /** The line the group chat was created on. */
   groupLinePhone: string | null;
   createdAt: Date;

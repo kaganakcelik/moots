@@ -157,6 +157,16 @@ export interface RequestStore {
    * Returns false if that was already recorded, so the notice goes out once.
    */
   markEveryoneAsked(id: string, at: Date): Promise<boolean>;
+  /** Applies an organizer's edit. Only touches the fields given. */
+  update(
+    id: string,
+    patch: Partial<
+      Pick<
+        MeetupRequest,
+        'startsAt' | 'location' | 'event' | 'note' | 'spots' | 'expiresAt' | 'updatedAt'
+      >
+    >,
+  ): Promise<MeetupRequest>;
 }
 
 export interface InviteWithRequest {

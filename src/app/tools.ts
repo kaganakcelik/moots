@@ -56,6 +56,21 @@ const handlers: Handlers = {
 
   cancel_request: (deps, user, input) => requests.cancelRequest(deps, user, input.request_id),
 
+  async update_request(deps, user, input) {
+    let startsAt: Date | undefined;
+    if (input.starts_at !== undefined) {
+      startsAt = new Date(input.starts_at);
+      if (Number.isNaN(startsAt.getTime())) return { ok: false, reason: 'invalid_starts_at' };
+    }
+    return requests.updateRequest(deps, user, input.request_id, {
+      startsAt,
+      location: input.location,
+      event: input.event,
+      note: input.note,
+      spots: input.people_needed,
+    });
+  },
+
   leave_game: (deps, user, input) => requests.leaveGame(deps, user, input.request_id),
 
   respond_to_invite: (deps, user, input) =>

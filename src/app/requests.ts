@@ -41,7 +41,7 @@ function quietHours(deps: Deps): QuietHours {
 function enqueueForRequest(
   deps: Deps,
   kind: string,
-  payload: { requestId: string; wave?: number },
+  payload: { requestId: string; wave?: number; updatedAt?: string },
   runAt: Date,
 ): Promise<string> {
   return deps.store.jobs.enqueue({ kind, payload, runAt, lockKey: requestLock(payload.requestId) });
@@ -679,6 +679,241 @@ export async function leaveGame(
     );
   }
   return { ok: true };
+}
+
+export interface RequestChanges {
+  startsAt?: Date;
+  location?: string;
+  event?: string | null;
+  note?: string | null;
+  spots?: number;
+}
+
+export type UpdateRequestResult =
+  | {
+      ok: true;
+      /** Which parts changed. */
+      changed: ('time' | 'location' | 'event' | 'note' | 'people_needed')[];
+      /** looking if spots are open, full if not. */
+      status: 'looking' | 'full';
+      /** Set when it is quiet hours: the people involved are told at this time. */
+      noticeHeldUntil: string | null;
+    }
+  | {
+      ok: false;
+      reason:
+        | 'not_found'
+        | 'not_yours'
+        | 'already_started'
+        | 'already_closed'
+        | 'nothing_to_change'
+        | 'in_the_past'
+        | 'too_far_ahead'
+        | 'invalid_spots'
+        /** people_needed below how many already said yes. See `peopleIn`. */
+        | 'fewer_than_already_in'
+        | 'not_allowed'
+        | 'check_unavailable';
+      peopleIn?: number;
+      field?: string;
+      problem?: 'inappropriate' | 'private_place' | 'not_an_activity';
+    };
+
+/**
+ * Changes the time, place, game name, note or size of a request the user
+ * organized, keeping it the same request, so nobody is invited twice or loses
+ * an invite from their daily limit. Everyone involved is told the new plan by
+ * the `update_notice` job (held overnight like invites). Changing the activity
+ * itself is a different game: cancel and file a new one.
+ */
+export async function updateRequest(
+  deps: Deps,
+  user: User,
+  requestId: string,
+  changes: RequestChanges,
+): Promise<UpdateRequestResult> {
+  const { store, settings } = deps;
+  const now = deps.clock.now();
+  const request = await store.requests.findById(requestId);
+  if (!request) return { ok: false, reason: 'not_found' };
+  if (request.requesterId !== user.id) return { ok: false, reason: 'not_yours' };
+  if (request.startsAt.getTime() <= now.getTime()) return { ok: false, reason: 'already_started' };
+  if (request.status !== 'open' && request.status !== 'filled') {
+    return { ok: false, reason: 'already_closed' };
+  }
+
+  // Work out what actually differs, after the same cleaning as a new request.
+  const patch: Parameters<typeof store.requests.update>[1] = {};
+  const changed: Extract<UpdateRequestResult, { ok: true }>['changed'] = [];
+  if (changes.startsAt && changes.startsAt.getTime() !== request.startsAt.getTime()) {
+    if (changes.startsAt.getTime() < now.getTime() - PAST_TOLERANCE_MS) {
+      return { ok: false, reason: 'in_the_past' };
+    }
+    if (changes.startsAt.getTime() > now.getTime() + settings.requestMaxAheadMs) {
+      return { ok: false, reason: 'too_far_ahead' };
+    }
+    patch.startsAt = changes.startsAt;
+    changed.push('time');
+  }
+  if (changes.location !== undefined) {
+    const location = changes.location.trim().slice(0, 80);
+    if (location && location !== request.location) {
+      patch.location = location;
+      changed.push('location');
+    }
+  }
+  if (changes.event !== undefined && takesEvent(request.activity)) {
+    const event = cleanRequestText(changes.event, settings.requestEventMaxChars);
+    if (event !== request.event) {
+      patch.event = event;
+      changed.push('event');
+    }
+  }
+  if (changes.note !== undefined) {
+    const note = cleanRequestText(changes.note, settings.requestNoteMaxChars);
+    if (note !== request.note) {
+      patch.note = note;
+      changed.push('note');
+    }
+  }
+  const peopleIn = (await store.invites.listForRequest(requestId)).filter(
+    (i) => i.status === 'accepted',
+  ).length;
+  if (changes.spots !== undefined && changes.spots !== request.spots) {
+    if (!Number.isInteger(changes.spots) || changes.spots < 1 || changes.spots > MAX_SPOTS) {
+      return { ok: false, reason: 'invalid_spots' };
+    }
+    if (changes.spots < peopleIn) return { ok: false, reason: 'fewer_than_already_in', peopleIn };
+    patch.spots = changes.spots;
+    changed.push('people_needed');
+  }
+  if (changed.length === 0) return { ok: false, reason: 'nothing_to_change' };
+
+  // New text goes to strangers, so it is checked like a new request's.
+  const fields = [
+    ...(patch.location ? [{ field: 'location', value: patch.location }] : []),
+    ...(patch.event ? [{ field: 'event', value: patch.event }] : []),
+    ...(patch.note ? [{ field: 'note', value: patch.note }] : []),
+  ];
+  if (fields.length > 0) {
+    const screened = await screenForOthers(deps, user, fields);
+    if (!screened.ok) {
+      return screened.reason === 'not_allowed'
+        ? { ok: false, reason: 'not_allowed', field: screened.field, problem: screened.problem }
+        : { ok: false, reason: 'check_unavailable' };
+    }
+  }
+
+  // The close at the start time and the check-in follow a new start time.
+  if (patch.startsAt) {
+    patch.expiresAt = requestExpiry(patch.startsAt, now, {
+      closeBeforeStartMs: settings.requestCloseBeforeStartMs,
+      minOpenMs: settings.requestMinOpenMs,
+    });
+  }
+  let updated = await store.requests.update(requestId, { ...patch, updatedAt: now });
+  if (patch.expiresAt) {
+    await store.jobs.cancel(JOB_KINDS.settle, requestLock(requestId), now);
+    await enqueueForRequest(deps, JOB_KINDS.settle, { requestId }, patch.expiresAt);
+    if (updated.status === 'filled') {
+      await store.jobs.cancel(JOB_KINDS.checkin, requestLock(requestId), now);
+      await enqueueForRequest(
+        deps,
+        JOB_KINDS.checkin,
+        { requestId },
+        new Date(updated.startsAt.getTime() + settings.checkinAfterStartMs),
+      );
+    }
+  }
+
+  // A bigger game reopens if it was full; a smaller one may now be full.
+  if (patch.spots !== undefined) {
+    if (updated.status === 'filled' && patch.spots > peopleIn) await reopenIfFull(deps, updated);
+    if (updated.status === 'open' && patch.spots === peopleIn) {
+      await closeRequest(deps, updated, 'filled');
+    }
+    updated = (await store.requests.findById(requestId)) ?? updated;
+  }
+
+  // Everyone involved hears the new plan, but not overnight.
+  const quiet = quietHours(deps);
+  const noticeAt = deferPastQuietHours(now, quiet);
+  await enqueueForRequest(
+    deps,
+    JOB_KINDS.updateNotice,
+    { requestId, updatedAt: now.toISOString() },
+    noticeAt,
+  );
+  return {
+    ok: true,
+    changed,
+    status: updated.status === 'filled' ? 'full' : 'looking',
+    noticeHeldUntil: isQuietTime(now, quiet)
+      ? describeWhen(noticeAt, now, settings.timeZone)
+      : null,
+  };
+}
+
+/**
+ * Tells the people involved that the organizer changed the plan: one line in
+ * the group chat, and a correction to anyone whose invite is unanswered, so a
+ * yes is for the right plan. Run by the `update_notice` job. Only the latest
+ * edit sends, so a burst of edits becomes one notice.
+ */
+export async function sendUpdateNotice(
+  deps: Deps,
+  requestId: string,
+  updatedAt: string,
+): Promise<void> {
+  const { store } = deps;
+  const request = await store.requests.findById(requestId);
+  if (!request || request.updatedAt?.toISOString() !== updatedAt) return;
+  if (request.status !== 'open' && request.status !== 'filled') return;
+  const requester = await store.users.findById(request.requesterId);
+  if (!requester) return;
+
+  const name = requester.firstName ?? 'someone';
+  const what = activityPhrase(request.activity, request.event, request.customActivity);
+  const when = whenText(deps, request);
+  const invites = await store.invites.listForRequest(requestId);
+  const line = request.groupLinePhone ?? requester.linePhone;
+
+  const inChat = invites.filter((i) => i.status === 'accepted' && i.addedToGroupAt);
+  if (request.groupChatId) {
+    const phones = (
+      await Promise.all(inChat.map(async (i) => (await store.users.findById(i.userId))?.phone))
+    ).filter((p): p is string => p !== undefined);
+    await deps.messaging.sendToGroupChat(
+      request.groupChatId,
+      copy.updatedPlan(name, what, request.location, when, request.note),
+      `update:${requestId}:${updatedAt}`,
+      [requester.phone, ...phones],
+      line,
+    );
+  }
+
+  // Anyone not in the chat yet: unanswered invites get a corrected invite;
+  // a yes not yet added (the group job is about to run) gets the plan.
+  for (const invite of invites) {
+    const unanswered = invite.status === 'sent';
+    const notYetInChat = invite.status === 'accepted' && !invite.addedToGroupAt;
+    if (!unanswered && !notYetInChat) continue;
+    const person = await store.users.findById(invite.userId);
+    if (!person) continue;
+    await sendText(
+      deps,
+      person,
+      unanswered
+        ? copy.updatedInvite(name, what, request.location, when, request.note)
+        : copy.updatedPlan(name, what, request.location, when, request.note),
+      {
+        kind: 'template',
+        level: 0,
+        requestId,
+        idempotencyKey: `update:${requestId}:${updatedAt}:${person.id}`,
+      },
+    );
+  }
 }
 
 export type CancelRequestResult =

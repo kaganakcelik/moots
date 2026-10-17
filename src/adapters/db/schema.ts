@@ -142,6 +142,9 @@ export const requests = pgTable(
     // When the requester was told everyone available had been asked. Kept in
     // the database so the notice goes out once, even across restarts.
     everyoneAskedAt: instant('everyone_asked_at'),
+    // When the organizer last changed the time, place, note or size. The
+    // update notice carries it, so after a burst of edits only the last sends.
+    updatedAt: instant('updated_at'),
     // The line the group chat was created on; later sends into the chat must use it.
     groupLinePhone: text('group_line_phone'),
     createdAt: instant('created_at').notNull(),

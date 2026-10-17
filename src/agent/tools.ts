@@ -84,6 +84,27 @@ export const TOOLS = {
       'Call off a game the user organized (role organizer in my_games), whether still looking or already full, any time before it starts. Everyone who said yes is told.',
     input: z.object({ request_id: z.string() }),
   },
+  update_request: {
+    description:
+      'Change the time, place, game name, note or number of people on a game the user organized (role organizer in my_games), keeping it the same game so nobody is invited twice. Pass only what changes. Everyone involved is told the new plan. Not for changing the activity itself; that is a new game (cancel, then create).',
+    input: z.object({
+      request_id: z.string(),
+      starts_at: z
+        .string()
+        .optional()
+        .describe('New start time, ISO 8601 with a UTC offset, if the time changes.'),
+      location: z.string().optional().describe('New place, if it changes.'),
+      event: z.string().optional().describe('New game name (watching_sports only), if it changes.'),
+      note: z.string().optional().describe('New note, if it changes. An empty string removes it.'),
+      people_needed: z
+        .number()
+        .int()
+        .min(1)
+        .max(10)
+        .optional()
+        .describe('New number of OTHER people, if it changes.'),
+    }),
+  },
   leave_game: {
     description:
       "Take the user out of a game they said yes to (role player in my_games) when they say they can't make it. Removes them from the group chat, tells the group, and reopens their spot. Not for games they organized; those are cancelled instead.",

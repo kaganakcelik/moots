@@ -86,6 +86,28 @@ export function joined(
   return `${plan} ${left}, still asking around.`;
 }
 
+/** Posted in the group chat when the organizer changes the plan. The full plan, not a diff. */
+export function updatedPlan(
+  requesterFirstName: string,
+  what: string,
+  location: string,
+  when: string,
+  note: string | null,
+): string {
+  return `update from ${requesterFirstName.toLowerCase()}: ${what} at ${location}, ${when}.${quotedNote(requesterFirstName, note)}`;
+}
+
+/** Sent to someone who has not answered their invite yet, so a yes is for the right plan. */
+export function updatedInvite(
+  requesterFirstName: string,
+  what: string,
+  location: string,
+  when: string,
+  note: string | null,
+): string {
+  return `${updatedPlan(requesterFirstName, what, location, when, note)} you in? ${SHARES_NUMBER}`;
+}
+
 /** Posted in the group chat when someone who was in drops out. */
 export function leftGame(firstName: string, spotsOpen: number): string {
   const open =

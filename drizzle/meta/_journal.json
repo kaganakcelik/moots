@@ -57,6 +57,13 @@
       "when": 1792174433370,
       "tag": "0007_request_everyone_asked",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1792239685180,
+      "tag": "0008_request_updated_at",
+      "breakpoints": true
     }
   ]
 }

@@ -10,7 +10,7 @@ What to do next, in order, and what was left out on purpose.
    - ~~Once a game fills, moots can't see it.~~ Done 2026-10-17: the AI sees every upcoming game a person is in; organizers can cancel until the start, players can drop out (`leave_game`), and the spot reopens.
    - ~~Requests close 25–45 minutes after filing.~~ Done 2026-10-15: requests stay open until the start, and the group chat grows as people say yes ([decision 0009](decisions/0009-rolling-group-chat.md)).
    - ~~A yes after a request filled is answered "i don't see an open invite" and flagged.~~ Done 2026-10-15: the AI is shown recently closed invites and says it filled.
-   - Changing or retrying a request re-invites the same people.
+   - ~~Changing a request re-invites the same people.~~ Done 2026-10-17: `update_request` edits the same request and tells everyone involved.
    - Coming back after STOP is unreliable.
    - A requester who texts STOP leaves their game running.
    - A request made during onboarding is dropped.

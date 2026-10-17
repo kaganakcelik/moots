@@ -6,6 +6,7 @@ import {
   leaveGame,
   respondToInvite,
   syncGroup,
+  updateRequest,
 } from '../../src/app/requests.js';
 import { optOut } from '../../src/app/onboarding.js';
 import type { User } from '../../src/domain/types.js';
@@ -568,8 +569,9 @@ describe('requests', () => {
       expect(await leaveGame(app.deps, sam!, requestId)).toEqual({ ok: true });
       await app.worker.runUntilIdle();
       expect(chat.to).toEqual([kagan.phone]);
+      // Which two people were in wave 1 depends on random ids, so use the real name.
       expect(app.messaging.messagesIn(chat.id)).toEqual([
-        "sam can't make it anymore, so there's 1 spot open again. asking around.",
+        `${sam!.firstName!.toLowerCase()} can't make it anymore, so there's 1 spot open again. asking around.`,
       ]);
       expect(await statusOf(requestId)).toBe('open');
 
@@ -603,6 +605,130 @@ describe('requests', () => {
       app.clock.advance(4 * HOUR + MINUTE);
       expect(await leaveGame(app.deps, sam!, requestId)).toEqual({
         ok: false,
+        reason: 'already_started',
+      });
+    });
+  });
+
+  describe('editing a game', () => {
+    const at = (h: number) => new Date(START.getTime() + h * HOUR); // START is 3pm
+    const inviteCount = async (requestId: string) =>
+      (await app.deps.store.invites.listForRequest(requestId)).length;
+
+    it('corrects unanswered invites instead of inviting anyone again', async () => {
+      const people = await hoopers(3);
+      const requestId = idOf(await hoopRequest(2));
+      await app.worker.runUntilIdle();
+      const before = await inviteCount(requestId);
+      app.messaging.texts.length = 0;
+
+      expect(
+        await updateRequest(app.deps, kagan, requestId, { startsAt: at(5), location: 'the rec' }),
+      ).toMatchObject({ ok: true, changed: ['time', 'location'], status: 'looking' });
+      await app.worker.runUntilIdle();
+
+      expect(await inviteCount(requestId)).toBe(before);
+      for (const p of people) {
+        expect(app.messaging.textsTo(p.phone)).toEqual([
+          "update from kagan: hoops at the rec, 8pm tonight. you in? (if yes i'll put you in a group chat, so they'll see your number)",
+        ]);
+      }
+      expect(app.messaging.textsTo(kagan.phone)).toHaveLength(0);
+    });
+
+    it('tells the group chat once, and moves the close and check-in with the time', async () => {
+      const [sam] = await hoopers(3);
+      const requestId = idOf(await hoopRequest(1));
+      await app.worker.runUntilIdle();
+      await respondToInvite(app.deps, sam!, requestId, true);
+      await app.worker.runUntilIdle();
+      const chat = app.messaging.groups[0]!;
+
+      await updateRequest(app.deps, kagan, requestId, { startsAt: at(6) }); // 9pm
+      await app.worker.runUntilIdle();
+      expect(app.messaging.messagesIn(chat.id)).toEqual([
+        'update from kagan: hoops at greg, 9pm tonight.',
+      ]);
+
+      // The old 7pm check-in (9pm) does not fire; the new one (11pm) does.
+      await app.advance(6 * HOUR + MINUTE);
+      expect(app.messaging.textsTo(sam!.phone).join(' ')).not.toContain('end up happening');
+      await app.advance(2 * HOUR);
+      expect(app.messaging.lastTextTo(sam!.phone)).toContain('end up happening');
+    });
+
+    it('reopens a full game that grows, and closes one that shrinks to who is in', async () => {
+      const people = await hoopers(7);
+      const requestId = idOf(await hoopRequest(1));
+      await app.worker.runUntilIdle();
+      const [sam, alex] = people.filter((p) => invited().includes(p.phone));
+      await respondToInvite(app.deps, sam!, requestId, true);
+      await app.worker.runUntilIdle();
+
+      expect(await updateRequest(app.deps, kagan, requestId, { spots: 2 })).toMatchObject({
+        ok: true,
+        status: 'looking',
+      });
+      await respondToInvite(app.deps, alex!, requestId, true);
+      await app.worker.runUntilIdle();
+      expect((await app.deps.store.requests.findById(requestId))!.status).toBe('filled');
+
+      expect(await updateRequest(app.deps, kagan, requestId, { spots: 1 })).toEqual({
+        ok: false,
+        reason: 'fewer_than_already_in',
+        peopleIn: 2,
+      });
+    });
+
+    it('closes an open game when it shrinks to exactly who has said yes', async () => {
+      const [sam] = await hoopers(3);
+      const requestId = idOf(await hoopRequest(3));
+      await app.worker.runUntilIdle();
+      await respondToInvite(app.deps, sam!, requestId, true);
+      expect(await updateRequest(app.deps, kagan, requestId, { spots: 1 })).toMatchObject({
+        status: 'full',
+      });
+    });
+
+    it('holds the notice overnight and sends only the last of several edits', async () => {
+      await hoopers(1);
+      app.clock.set(new Date(START.getTime() + 8.5 * HOUR)); // 11:30pm
+      const requestId = idOf(await hoopRequest(1, new Date(START.getTime() + 24 * HOUR)));
+      await app.worker.runUntilIdle();
+      app.messaging.texts.length = 0;
+
+      expect(
+        await updateRequest(app.deps, kagan, requestId, { location: 'the rec' }),
+      ).toMatchObject({ noticeHeldUntil: 'tomorrow at 8am' });
+      app.clock.advance(MINUTE);
+      await updateRequest(app.deps, kagan, requestId, { location: 'clark' });
+      await app.worker.runUntilIdle();
+      expect(app.messaging.texts).toHaveLength(0);
+
+      await app.advance(9 * HOUR); // past 8am
+      const sent = app.messaging.texts.filter((t) => t.body.startsWith('update from kagan'));
+      expect(sent).toHaveLength(1);
+      expect(sent[0]!.body).toContain('at clark');
+    });
+
+    it('checks new text, and refuses edits that are not allowed', async () => {
+      const [sam] = await hoopers(1);
+      const requestId = idOf(await hoopRequest(1));
+      expect(
+        await updateRequest(app.deps, kagan, requestId, { location: 'my apartment' }),
+      ).toMatchObject({
+        ok: false,
+        reason: 'not_allowed',
+        problem: 'private_place',
+      });
+      expect(await updateRequest(app.deps, sam!, requestId, { location: 'clark' })).toMatchObject({
+        reason: 'not_yours',
+      });
+      expect(await updateRequest(app.deps, kagan, requestId, { location: 'greg' })).toMatchObject({
+        reason: 'nothing_to_change',
+      });
+      app.clock.advance(4 * HOUR + MINUTE);
+      expect(await updateRequest(app.deps, kagan, requestId, { location: 'clark' })).toMatchObject({
         reason: 'already_started',
       });
     });

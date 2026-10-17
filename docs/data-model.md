@@ -83,6 +83,7 @@ One row per "I need people for X".
 | `group_chat_id`               | Photon's chat id, once the group exists (`simulated:…` on the free plan, where groups are simulated)                                                                                                 |
 | `group_line_phone`            | The line the group chat was created on (the requester's). Sends into the chat must name it.                                                                                                          |
 | `everyone_asked_at`           | When the requester was told everyone available had been asked. The notice goes out only while this is empty, so it is sent once even across restarts (the provider's send keys live only in memory). |
+| `updated_at`                  | When the organizer last edited the plan. The update notice job carries it, so after several quick edits only the latest is sent.                                                                     |
 
 `event` and `note` are cleaned by `cleanRequestText` (`src/domain/requestText.ts`) before saving: one line, no links, phone numbers or email addresses.
 

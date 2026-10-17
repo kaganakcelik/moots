@@ -495,6 +495,24 @@ export const CASES: EvalCase[] = [
     },
   },
   {
+    name: 'edits a request instead of cancelling and refiling',
+    setup: alreadyAsked,
+    text: 'actually make it 8 at the rec instead',
+    check: all(mustNotCall('cancel_request', 'create_request'), (o) => {
+      const call = o.calls.find((c) => c.name === 'update_request');
+      if (!call) return ['expected an update_request call'];
+      if ((call.result as { ok?: boolean }).ok !== true) return ['update_request did not succeed'];
+      const loc = typeof call.input.location === 'string' ? call.input.location : '';
+      return /rec/i.test(loc) ? [] : [`location is "${loc}"`];
+    }),
+  },
+  {
+    name: 'treats a different activity as a new game',
+    setup: alreadyAsked,
+    text: 'actually lets do pickleball instead of hoops, same time and place',
+    check: all(mustNotCall('update_request'), mustCall('cancel_request')),
+  },
+  {
     name: 'answers a question about an invite without accepting it',
     setup: invited,
     text: 'where is it?',
