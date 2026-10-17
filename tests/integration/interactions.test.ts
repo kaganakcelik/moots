@@ -244,6 +244,7 @@ describe('feature interactions', () => {
       addMember: () => Promise.reject(new Error('shared lines cannot add members')),
       sendToGroup: () => Promise.reject(new Error('shared lines cannot post in groups')),
       setTyping: () => Promise.resolve(),
+      removeMember: () => Promise.reject(new Error('shared lines cannot remove members')),
     };
     app.deps.messaging = new PhotonMessaging({ transport, lineType: 'shared' });
     const [sam, alex] = await Promise.all(

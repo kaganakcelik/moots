@@ -14,38 +14,57 @@ import { summarizeRequest } from './requests.js';
 export async function buildState(deps: Deps, user: User): Promise<Record<string, unknown>> {
   const { store } = deps;
   const since = new Date(deps.clock.now().getTime() - deps.settings.closedInviteLookbackMs);
+  const now = deps.clock.now();
   const [
     interests,
     pendingVerification,
-    openRequests,
+    organizing,
+    accepted,
     openInvites,
     closedInvites,
     pendingCheckins,
   ] = await Promise.all([
     store.users.getInterests(user.id),
     store.verifications.latestPendingForUser(user.id),
-    store.requests.listOpenByRequester(user.id),
+    store.requests.listUpcomingByRequester(user.id, now),
+    store.invites.listAcceptedForUser(user.id),
     store.invites.listOpenForUser(user.id),
     store.invites.listRecentlyClosedForUser(user.id, since),
     store.checkins.listPendingForUser(user.id),
   ]);
 
-  const myRequests = await Promise.all(
-    openRequests.map(async (request) => {
-      const invites = await store.invites.listForRequest(request.id);
-      const accepted = invites.filter((i) => i.status === 'accepted');
-      const names = await Promise.all(
-        accepted.map(async (i) => (await store.users.findById(i.userId))?.firstName ?? 'someone'),
-      );
-      return {
-        ...summarizeRequest(deps, request),
-        people_in_so_far: accepted.length,
-        // First names only, as in invites. The requester sees them in the group chat anyway.
-        who_is_in: names,
-        group_chat_started: request.groupChatId !== null,
-        people_asked: invites.length,
-      };
-    }),
+  // Every upcoming game they are in, whether they organized it or said yes to
+  // it, and whether it is still looking or already full. Without this, a game
+  // vanished from view the moment it filled, and nobody could cancel, drop
+  // out, or ask "what time again?".
+  const playing = accepted
+    .map((a) => a.request)
+    .filter(
+      (r) => r.startsAt.getTime() > now.getTime() && (r.status === 'open' || r.status === 'filled'),
+    );
+  const games = await Promise.all(
+    [
+      ...organizing.map((r) => ({ r, role: 'organizer' as const })),
+      ...playing.map((r) => ({ r, role: 'player' as const })),
+    ]
+      .sort((a, b) => a.r.startsAt.getTime() - b.r.startsAt.getTime())
+      .map(async ({ r, role }) => {
+        const invites = await store.invites.listForRequest(r.id);
+        const yes = invites.filter((i) => i.status === 'accepted');
+        const nameOf = async (id: string) =>
+          (await store.users.findById(id))?.firstName ?? 'someone';
+        return {
+          ...summarizeRequest(deps, r),
+          role,
+          // First names only, as in invites. Everyone in it sees them in the group chat anyway.
+          organizer: role === 'organizer' ? 'you' : await nameOf(r.requesterId),
+          who_is_in: await Promise.all(yes.map((i) => nameOf(i.userId))),
+          spots_left: Math.max(0, r.spots - yes.length),
+          still_looking: r.status === 'open',
+          group_chat_started: r.groupChatId !== null,
+          ...(role === 'organizer' ? { people_asked: invites.length } : {}),
+        };
+      }),
   );
 
   const checkins = (
@@ -72,7 +91,7 @@ export async function buildState(deps: Deps, user: User): Promise<Record<string,
       home_area: user.homeArea,
       availability: user.availability,
     },
-    my_open_requests: myRequests,
+    my_games: games,
     open_invites: openInvites.map(({ invite, request, requesterFirstName }) => ({
       ...summarizeRequest(deps, request),
       from: requesterFirstName,

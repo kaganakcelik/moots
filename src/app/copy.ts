@@ -86,6 +86,13 @@ export function joined(
   return `${plan} ${left}, still asking around.`;
 }
 
+/** Posted in the group chat when someone who was in drops out. */
+export function leftGame(firstName: string, spotsOpen: number): string {
+  const open =
+    spotsOpen === 1 ? "there's 1 spot open again" : `there are ${spotsOpen} spots open again`;
+  return `${firstName.toLowerCase()} can't make it anymore, so ${open}. asking around.`;
+}
+
 /**
  * Tells the requester, once, that everyone moots can ask right now has been
  * asked. The request stays open until it starts, and moots keeps looking.

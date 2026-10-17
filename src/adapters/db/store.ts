@@ -220,6 +220,26 @@ function requestStore(db: Db): RequestStore {
         .returning({ id: requests.id });
       return rows.length > 0;
     },
+    async cancel(id, at) {
+      const rows = await db
+        .update(requests)
+        .set({ status: 'cancelled', closedAt: at })
+        .where(and(eq(requests.id, id), inArray(requests.status, ['open', 'filled'])))
+        .returning({ id: requests.id });
+      return rows.length > 0;
+    },
+    listUpcomingByRequester: (userId, from) =>
+      db
+        .select()
+        .from(requests)
+        .where(
+          and(
+            eq(requests.requesterId, userId),
+            inArray(requests.status, ['open', 'filled']),
+            gte(requests.startsAt, from),
+          ),
+        )
+        .orderBy(asc(requests.startsAt)),
     async markEveryoneAsked(id, at) {
       const rows = await db
         .update(requests)

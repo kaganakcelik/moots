@@ -18,7 +18,8 @@ iPhone ◀─ Photon line ◀─ SDK space.send() ◀── PhotonMessaging ◀�
 - **Sending needs the SDK.** Photon has no HTTP endpoint for sending a message. `PhotonMessaging` (`client.ts`) implements the `Messaging` port over two SDK calls:
   - `im.space.create(to)` then `space.send(text)`, for a one-to-one text;
   - `im.space.create([a, b])` then `space.send(intro)`, for a group chat, created at a request's first yes;
-  - `im.space.get(chatId, { phone: line })` then `space.add(phone)` and `space.send(line)`, to add each later yes and post their join line.
+  - `im.space.get(chatId, { phone: line })` then `space.add(phone)` and `space.send(line)`, to add each later yes and post their join line;
+  - `space.remove(phone)`, to take out someone who dropped out.
 - **Receiving uses the SDK stream, not webhooks.** `main.ts` loops over `imessage(app).messages`. Each message goes through `parsePhotonInbound` (`inbound.ts`), then `receiveInbound` (`src/app/inbox.ts`), which saves it to `inbound_events` and queues the `inbound` job. That is the same inbox-first path the old webhook used.
 - **No public URL or tunnel is needed.** The stream is an outbound connection from our server, so `npm run dev` on a laptop receives real texts.
 

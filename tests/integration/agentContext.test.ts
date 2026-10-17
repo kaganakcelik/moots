@@ -83,16 +83,42 @@ describe('what the AI is shown about closed invites', () => {
     if (!result.ok) throw new Error(result.reason);
     await app.worker.runUntilIdle();
     const mine = async () =>
-      ((await buildState(app.deps, kagan)).my_open_requests as Record<string, unknown>[])[0];
+      ((await buildState(app.deps, kagan)).my_games as Record<string, unknown>[])[0];
 
     expect(await mine()).toMatchObject({ who_is_in: [], group_chat_started: false });
     await respondToInvite(app.deps, sam, result.requestId, true);
     await app.worker.runUntilIdle();
     expect(await mine()).toMatchObject({
-      people_in_so_far: 1,
+      role: 'organizer',
       who_is_in: ['Sam'],
+      spots_left: 1,
       group_chat_started: true,
     });
+  });
+
+  it("shows a player the games they're in, full or not, until they start", async () => {
+    const requestId = await kaganAsks();
+    await respondToInvite(app.deps, sam, requestId, true);
+    await app.worker.runUntilIdle();
+    const games = async (user: User) =>
+      (await buildState(app.deps, user)).my_games as Record<string, unknown>[];
+
+    // Kagan's game for one filled with Sam: both still see it.
+    expect(await games(sam)).toEqual([
+      expect.objectContaining({
+        request_id: requestId,
+        role: 'player',
+        organizer: 'Kagan',
+        who_is_in: ['Sam'],
+        still_looking: false,
+        location: 'greg',
+      }),
+    ]);
+    expect((await games(kagan))[0]).toMatchObject({ role: 'organizer', still_looking: false });
+
+    // Gone once it has started.
+    app.clock.advance(4 * HOUR + 1);
+    expect(await games(sam)).toEqual([]);
   });
 
   it('leaves out invites the person answered, and ones from over a day ago', async () => {

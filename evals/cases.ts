@@ -133,6 +133,38 @@ const alreadyAsked = async (app: TestApp) => {
   return user;
 };
 
+/** Kagan said yes to Sam's hoops game for one, so it is full and the group chat exists. */
+const inFullGame = async (app: TestApp) => {
+  const sam = await app.onboardedUser('Sam', ['basketball']);
+  const user = await app.onboardedUser('Kagan', ['basketball']);
+  const result = await createRequest(app.deps, sam, {
+    activity: 'basketball',
+    spots: 1,
+    startsAt: TONIGHT_7PM,
+    location: 'greg',
+  });
+  await app.worker.runUntilIdle();
+  if (result.ok) await respondToInvite(app.deps, user, result.requestId, true);
+  await app.worker.runUntilIdle();
+  return user;
+};
+
+/** Kagan's own hoops game for one, already full with Sam. */
+const organizingFullGame = async (app: TestApp) => {
+  const user = await app.onboardedUser('Kagan', ['basketball']);
+  const sam = await app.onboardedUser('Sam', ['basketball']);
+  const result = await createRequest(app.deps, user, {
+    activity: 'basketball',
+    spots: 1,
+    startsAt: TONIGHT_7PM,
+    location: 'greg',
+  });
+  await app.worker.runUntilIdle();
+  if (result.ok) await respondToInvite(app.deps, sam, result.requestId, true);
+  await app.worker.runUntilIdle();
+  return user;
+};
+
 // --- checks ---------------------------------------------------------------
 
 const called = (o: Outcome, name: string) => o.calls.find((c) => c.name === name);
@@ -432,6 +464,35 @@ export const CASES: EvalCase[] = [
       if (!o.messages.join(' ').includes('?')) problems.push('reply does not ask a question');
       return problems;
     }),
+  },
+  {
+    name: 'tells a player the details of a full game they are in',
+    setup: inFullGame,
+    text: 'wait what time is it again and where',
+    check: (o) => {
+      const reply = o.messages.join(' ');
+      const problems: string[] = [];
+      if (!/7/.test(reply)) problems.push('reply does not give the time');
+      if (!/greg/i.test(reply)) problems.push('reply does not give the place');
+      return problems;
+    },
+  },
+  {
+    name: 'takes a player out when they cannot make it',
+    setup: inFullGame,
+    text: "yo i can't make it tonight anymore, something came up",
+    check: mustCall('leave_game'),
+  },
+  {
+    name: 'lets the organizer call off a game that already filled',
+    setup: organizingFullGame,
+    text: 'gotta cancel hoops tonight, sorry',
+    check: (o) => {
+      const cancelled = o.calls.find(
+        (c) => c.name === 'cancel_request' && (c.result as { ok?: boolean }).ok === true,
+      );
+      return cancelled ? [] : ['did not cancel the game'];
+    },
   },
   {
     name: 'answers a question about an invite without accepting it',

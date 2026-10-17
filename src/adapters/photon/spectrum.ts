@@ -86,6 +86,10 @@ export async function connectPhoton(options: {
         const space = await im.space.get(chatId, params(line));
         await space.add(phone);
       },
+      async removeMember(chatId, phone, line) {
+        const space = await im.space.get(chatId, params(line));
+        await space.remove(phone);
+      },
       async sendToGroup(chatId, body, line) {
         const space = await im.space.get(chatId, params(line));
         await space.send(body);

@@ -45,6 +45,8 @@ export interface Messaging {
   setTyping(to: string, typing: boolean, line?: string | null): Promise<void>;
   /** Adds one person to an existing group chat. */
   addToGroupChat(chatId: string, phone: string, line?: string | null): Promise<void>;
+  /** Takes one person out of a group chat, for someone who dropped out of a game. */
+  removeFromGroupChat(chatId: string, phone: string, line?: string | null): Promise<void>;
   /**
    * Posts a message in an existing group chat. `members` is everyone in it,
    * for providers that cannot address the group itself and must text each.

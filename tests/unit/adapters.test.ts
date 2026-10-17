@@ -183,7 +183,7 @@ describe('PhotonMessaging', () => {
   /** Records what the adapter asked the SDK to do. */
   const fakeTransport = () => {
     const calls: {
-      op: 'direct' | 'group' | 'add' | 'post' | 'typing';
+      op: 'direct' | 'group' | 'add' | 'post' | 'typing' | 'remove';
       to: string | string[];
       body: string;
       line: string | null;
@@ -203,6 +203,10 @@ describe('PhotonMessaging', () => {
       },
       sendToGroup: (chatId, body, line) => {
         calls.push({ op: 'post', to: chatId, body, line });
+        return Promise.resolve();
+      },
+      removeMember: (chatId, phone, line) => {
+        calls.push({ op: 'remove', to: phone, body: chatId, line });
         return Promise.resolve();
       },
       setTyping: (to, typing, line) => {

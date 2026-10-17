@@ -105,6 +105,14 @@ export class FakeMessaging implements Messaging {
     return Promise.resolve();
   }
 
+  removeFromGroupChat(chatId: string, phone: string): Promise<void> {
+    const group = this.groups.find((g) => g.id === chatId);
+    if (!group) return Promise.reject(new Error(`no group chat ${chatId}`));
+    const at = group.to.indexOf(phone);
+    if (at >= 0) group.to.splice(at, 1);
+    return Promise.resolve();
+  }
+
   sendToGroupChat(chatId: string, body: string, idempotencyKey: string): Promise<void> {
     if (!this.seenKeys.has(idempotencyKey)) {
       this.seenKeys.add(idempotencyKey);

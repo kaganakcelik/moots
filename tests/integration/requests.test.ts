@@ -3,6 +3,7 @@ import {
   answerCheckin,
   cancelRequest,
   createRequest,
+  leaveGame,
   respondToInvite,
   syncGroup,
 } from '../../src/app/requests.js';
@@ -518,6 +519,93 @@ describe('requests', () => {
         location: 'town lake',
       }),
     ).not.toMatchObject({ reason: 'duplicate_request' });
+  });
+
+  describe('after people are in', () => {
+    const statusOf = async (requestId: string) =>
+      (await app.deps.store.requests.findById(requestId))!.status;
+
+    it('lets the organizer call off a full game, telling the group once, with no check-in', async () => {
+      const [sam] = await hoopers(3);
+      const requestId = idOf(await hoopRequest(1));
+      await app.worker.runUntilIdle();
+      await respondToInvite(app.deps, sam!, requestId, true);
+      await app.worker.runUntilIdle();
+      expect(await statusOf(requestId)).toBe('filled');
+
+      expect(await cancelRequest(app.deps, kagan, requestId)).toEqual({ ok: true });
+      expect(await statusOf(requestId)).toBe('cancelled');
+      const chat = app.messaging.groups[0]!;
+      expect(app.messaging.messagesIn(chat.id)).toEqual([
+        'heads up, kagan called off hoops 7pm tonight.',
+      ]);
+      await app.advance(6 * HOUR + MINUTE);
+      expect(app.messaging.texts.filter((t) => t.body.includes('end up happening'))).toHaveLength(
+        0,
+      );
+    });
+
+    it('does not let anyone cancel a game that has started', async () => {
+      const requestId = idOf(await hoopRequest(1));
+      app.clock.advance(4 * HOUR + MINUTE);
+      expect(await cancelRequest(app.deps, kagan, requestId)).toEqual({
+        ok: false,
+        reason: 'already_started',
+      });
+    });
+
+    it('takes a player out of a full game, tells the group, and finds someone new', async () => {
+      const people = await hoopers(7);
+      const requestId = idOf(await hoopRequest(1));
+      await app.worker.runUntilIdle();
+      const wave1 = invited();
+      const [sam, alex] = people.filter((p) => wave1.includes(p.phone));
+      await respondToInvite(app.deps, sam!, requestId, true);
+      await app.worker.runUntilIdle();
+      const chat = app.messaging.groups[0]!;
+      expect(chat.to).toEqual([kagan.phone, sam!.phone]);
+
+      expect(await leaveGame(app.deps, sam!, requestId)).toEqual({ ok: true });
+      await app.worker.runUntilIdle();
+      expect(chat.to).toEqual([kagan.phone]);
+      expect(app.messaging.messagesIn(chat.id)).toEqual([
+        "sam can't make it anymore, so there's 1 spot open again. asking around.",
+      ]);
+      expect(await statusOf(requestId)).toBe('open');
+
+      // People closed out by the fill can take it, and are added to the same chat.
+      await respondToInvite(app.deps, alex!, requestId, true);
+      await app.worker.runUntilIdle();
+      expect(chat.to).toEqual([kagan.phone, alex!.phone]);
+      expect(await statusOf(requestId)).toBe('filled');
+
+      // Only the people still in get the check-in.
+      await app.advance(6 * HOUR + MINUTE);
+      expect(app.messaging.lastTextTo(alex!.phone)).toContain('end up happening');
+      expect(app.messaging.lastTextTo(sam!.phone)).not.toContain('end up happening');
+    });
+
+    it("refuses to 'leave' your own game, a game you're not in, or one that started", async () => {
+      const [sam, alex] = await hoopers(3);
+      const requestId = idOf(await hoopRequest(2));
+      await app.worker.runUntilIdle();
+      await respondToInvite(app.deps, sam!, requestId, true);
+      await app.worker.runUntilIdle();
+
+      expect(await leaveGame(app.deps, kagan, requestId)).toEqual({
+        ok: false,
+        reason: 'organizer',
+      });
+      expect(await leaveGame(app.deps, alex!, requestId)).toEqual({
+        ok: false,
+        reason: 'not_in_game',
+      });
+      app.clock.advance(4 * HOUR + MINUTE);
+      expect(await leaveGame(app.deps, sam!, requestId)).toEqual({
+        ok: false,
+        reason: 'already_started',
+      });
+    });
   });
 
   describe('someone who said yes and then opts out', () => {

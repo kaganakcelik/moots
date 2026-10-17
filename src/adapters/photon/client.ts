@@ -26,6 +26,8 @@ export interface PhotonTransport {
   createGroup(to: string[], body: string, line: string | null): Promise<string>;
   /** Shows or hides the typing indicator in the one-to-one chat with `to`. */
   setTyping(to: string, typing: boolean, line: string | null): Promise<void>;
+  /** Takes one person out of an existing group chat. */
+  removeMember(chatId: string, phone: string, line: string | null): Promise<void>;
   /** Adds one person to an existing group chat. */
   addMember(chatId: string, phone: string, line: string | null): Promise<void>;
   /** Sends a message into an existing group chat. */
@@ -104,6 +106,16 @@ export class PhotonMessaging implements Messaging {
     // follows reaches the new person, since it is texted to every member.
     if (this.options.lineType === 'shared') return;
     await this.options.transport.addMember(chatId, phone, line);
+  }
+
+  async removeFromGroupChat(
+    chatId: string,
+    phone: string,
+    line: string | null = null,
+  ): Promise<void> {
+    // A shared line has no real chat to take anyone out of.
+    if (this.options.lineType === 'shared') return;
+    await this.options.transport.removeMember(chatId, phone, line);
   }
 
   async sendToGroupChat(

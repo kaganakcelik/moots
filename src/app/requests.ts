@@ -585,23 +585,111 @@ export async function releaseSpotsOnOptOut(deps: Deps, user: User): Promise<void
     if (request.status !== 'open' && request.status !== 'filled') continue;
 
     await store.invites.setStatus(request.id, user.id, 'declined', now);
-    if (request.status !== 'filled' || !(await store.requests.reopen(request.id))) continue;
-
-    // Back to looking: people closed out by the fill can answer again, the
-    // check-in waits for the next close, and invites resume. The close at
-    // the start time was scheduled when the request was made and still stands.
-    await store.invites.reopenMissed(request.id);
-    await store.jobs.cancel(JOB_KINDS.checkin, requestLock(request.id), now);
-    const nextWave =
-      Math.max(...(await store.invites.listForRequest(request.id)).map((i) => i.wave)) + 1;
-    await enqueueForRequest(deps, JOB_KINDS.wave, { requestId: request.id, wave: nextWave }, now);
+    await reopenIfFull(deps, request);
   }
 }
 
-export type CancelRequestResult =
-  { ok: true } | { ok: false; reason: 'not_found' | 'not_yours' | 'already_closed' };
+/**
+ * After someone gives up their spot, a game that had filled goes back to
+ * looking: people closed out by the fill can answer again, the check-in waits
+ * for the next close, and invites resume. The close at the start time was
+ * scheduled when the request was made and still stands. Returns true if it
+ * reopened.
+ */
+async function reopenIfFull(deps: Deps, request: MeetupRequest): Promise<boolean> {
+  const { store } = deps;
+  const now = deps.clock.now();
+  if (request.status !== 'filled' || !(await store.requests.reopen(request.id))) return false;
+  await store.invites.reopenMissed(request.id);
+  await store.jobs.cancel(JOB_KINDS.checkin, requestLock(request.id), now);
+  const nextWave =
+    Math.max(...(await store.invites.listForRequest(request.id)).map((i) => i.wave)) + 1;
+  await enqueueForRequest(deps, JOB_KINDS.wave, { requestId: request.id, wave: nextWave }, now);
+  return true;
+}
 
-/** Calls off a request. People who had already said yes are told. */
+export type LeaveGameResult =
+  | { ok: true }
+  | {
+      ok: false;
+      /**
+       * not_in_game: they never said yes to it, or already left. organizer: it
+       * is their own game, which they cancel instead. already_started: too late.
+       */
+      reason: 'not_in_game' | 'organizer' | 'already_started';
+    };
+
+/**
+ * Takes someone out of a game they said yes to: out of the group chat, with
+ * one line there so the others know, and their spot goes back to the game,
+ * reopening it if it had filled. Allowed until the game starts.
+ */
+export async function leaveGame(
+  deps: Deps,
+  user: User,
+  requestId: string,
+): Promise<LeaveGameResult> {
+  const { store } = deps;
+  const now = deps.clock.now();
+  const request = await store.requests.findById(requestId);
+  if (!request) return { ok: false, reason: 'not_in_game' };
+  if (request.requesterId === user.id) return { ok: false, reason: 'organizer' };
+  const invite = await store.invites.find(requestId, user.id);
+  if (!invite || invite.status !== 'accepted') return { ok: false, reason: 'not_in_game' };
+  if (request.startsAt.getTime() <= now.getTime()) return { ok: false, reason: 'already_started' };
+  if (request.status !== 'open' && request.status !== 'filled') {
+    return { ok: false, reason: 'not_in_game' };
+  }
+
+  await store.invites.setStatus(requestId, user.id, 'declined', now);
+
+  const requester = await store.users.findById(request.requesterId);
+  const line = request.groupLinePhone ?? requester?.linePhone ?? null;
+  if (request.groupChatId && invite.addedToGroupAt) {
+    try {
+      await deps.messaging.removeFromGroupChat(request.groupChatId, user.phone, line);
+    } catch (error) {
+      // They are out of the game either way; the line below still tells the group.
+      deps.log.warn(
+        { requestId, err: String(error) },
+        'could not remove someone from a group chat',
+      );
+    }
+  }
+
+  await reopenIfFull(deps, request);
+
+  if (request.groupChatId && requester) {
+    const stillIn = (await store.invites.listForRequest(requestId)).filter(
+      (i) => i.status === 'accepted',
+    );
+    const inChat = (
+      await Promise.all(
+        stillIn
+          .filter((i) => i.addedToGroupAt)
+          .map(async (i) => (await store.users.findById(i.userId))?.phone),
+      )
+    ).filter((p): p is string => p !== undefined);
+    await deps.messaging.sendToGroupChat(
+      request.groupChatId,
+      copy.leftGame(user.firstName ?? 'someone', request.spots - stillIn.length),
+      `left:${requestId}:${user.id}`,
+      [requester.phone, ...inChat],
+      line,
+    );
+  }
+  return { ok: true };
+}
+
+export type CancelRequestResult =
+  | { ok: true }
+  | { ok: false; reason: 'not_found' | 'not_yours' | 'already_closed' | 'already_started' };
+
+/**
+ * Calls off a request, whether it is still looking or already full, until it
+ * starts. People who had said yes are told: in the group chat once there is
+ * one, otherwise one to one. The check-in is cancelled.
+ */
 export async function cancelRequest(
   deps: Deps,
   user: User,
@@ -611,9 +699,13 @@ export async function cancelRequest(
   const request = await store.requests.findById(requestId);
   if (!request) return { ok: false, reason: 'not_found' };
   if (request.requesterId !== user.id) return { ok: false, reason: 'not_yours' };
+  const now = deps.clock.now();
+  if (request.startsAt.getTime() <= now.getTime()) return { ok: false, reason: 'already_started' };
 
-  const closed = await store.requests.close(requestId, 'cancelled', deps.clock.now());
+  const closed = await store.requests.cancel(requestId, now);
   if (!closed) return { ok: false, reason: 'already_closed' };
+  // A game that had filled already has its "did it happen?" scheduled.
+  await store.jobs.cancel(JOB_KINDS.checkin, requestLock(requestId), now);
 
   const invites = await store.invites.listForRequest(requestId);
   await store.invites.markUnansweredMissed(requestId);

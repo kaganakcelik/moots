@@ -56,6 +56,8 @@ const handlers: Handlers = {
 
   cancel_request: (deps, user, input) => requests.cancelRequest(deps, user, input.request_id),
 
+  leave_game: (deps, user, input) => requests.leaveGame(deps, user, input.request_id),
+
   respond_to_invite: (deps, user, input) =>
     requests.respondToInvite(deps, user, input.request_id, input.accept),
 

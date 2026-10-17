@@ -64,7 +64,7 @@ Do not reopen these without the user asking. Reasons are in `docs/decisions/`.
 
 ## Current state
 
-As of 2026-10-14: the agent passes the full eval set (30 cases) on `claude-haiku-5-5` against the real API. Messaging moved from Linq to Photon (see `docs/photon.md` and `docs/decisions/0007-photon-for-imessage.md`). Photon is written from its docs and not yet run against the account. Testing is on Photon's free plan: 10 allowlisted phones, group chats simulated. Production will be Business. Resend and Supabase have not been exercised yet. `docs/known-issues.md` lists what to verify; `docs/roadmap.md` has the order.
+As of 2026-10-14: the agent passes the full eval set (33 cases) on `claude-haiku-5-5` against the real API. Messaging moved from Linq to Photon (see `docs/photon.md` and `docs/decisions/0007-photon-for-imessage.md`). Photon is written from its docs and not yet run against the account. Testing is on Photon's free plan: 10 allowlisted phones, group chats simulated. Production will be Business. Resend and Supabase have not been exercised yet. `docs/known-issues.md` lists what to verify; `docs/roadmap.md` has the order.
 
 Photon delivers inbound texts over the SDK stream consumed in `src/main.ts`, not webhooks. Every send names the line the person texts (`users.line_phone`); keep it that way, because with several lines the SDK otherwise sends from a random number.
 

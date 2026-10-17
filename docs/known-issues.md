@@ -6,11 +6,11 @@ What is risky, unconfirmed or deliberately limited in the current build. Delete 
 
 | Area               | State                                                                                                                                                                     | To close it                                                                                           |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| **Claude agent**   | Verified on 2026-10-14: the sample set (`npm run eval`) passes 30 of 30 on `claude-haiku-5-5`. Stress-tested in the simulator on 2026-10-13; see the open problems below. | Use `npm run sim` for a full onboarding and request, and add an eval case for anything it gets wrong. |
+| **Claude agent**   | Verified on 2026-10-14: the sample set (`npm run eval`) passes 33 of 33 on `claude-haiku-5-5`. Stress-tested in the simulator on 2026-10-13; see the open problems below. | Use `npm run sim` for a full onboarding and request, and add an eval case for anything it gets wrong. |
 | **Photon**         | Written from Photon's docs and SDK types (2026-10-14). Not yet run against the account. Group chats can't be tested on the free plan.                                     | Work through "To confirm" in [photon.md](photon.md#to-confirm).                                       |
 | **Resend**         | Written from the public API.                                                                                                                                              | Send one real verification email.                                                                     |
 | **Supabase**       | The same SQL runs in tests on PGlite, but not yet against Supabase.                                                                                                       | Run `npm run db:migrate` against a project and start the server.                                      |
-| **Prompt quality** | One round of tuning against the real model. 30 cases is a small sample.                                                                                                   | Add cases from real conversations as they come in.                                                    |
+| **Prompt quality** | One round of tuning against the real model. 33 cases is a small sample.                                                                                                   | Add cases from real conversations as they come in.                                                    |
 
 ## Product risks
 
@@ -84,7 +84,7 @@ Any text moots sends cancels the nudge waiting on an earlier one, so a requester
 
 ### Someone in a group chat who texts STOP keeps their spot
 
-A yes followed by STOP frees the spot if they were not in the group chat yet (the game reopens if it had filled). Someone already in the chat keeps their spot, since STOP means "stop texting me", not "I'm out", and moots cannot take anyone out of a chat yet. Letting people drop out of a game they joined is still to be built.
+A yes followed by STOP frees the spot if they were not in the group chat yet (the game reopens if it had filled). Someone already in the chat keeps their spot, since STOP means "stop texting me", not "I'm out". To leave a game they joined, they tell moots they can't make it (`leave_game`).
 
 ### Private homes as a location
 
@@ -97,6 +97,10 @@ The AI check judges meaning, so it can block an innocent plan or miss a sly one.
 ### "nobody's listed it yet" is sometimes left out
 
 When a listed activity has no takers yet, the request is filed correctly but the reply occasionally skips saying so (about 1 run in 4 of that eval case).
+
+### Removing someone may leave a group too small
+
+When a player drops out, moots removes them from the group chat. If that would leave only the organizer and moots' number, iMessage may refuse (groups need at least 3 members). The removal error is logged and ignored: they are still out of the game and the group is told. Unconfirmed on Photon.
 
 ### Quiet-hours math ignores daylight saving changes
 

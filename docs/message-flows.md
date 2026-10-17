@@ -64,7 +64,9 @@ Variations:
 - **Few people listed the sport.** They get wave 1 to themselves. From wave 2 on, everyone else is asked whether they would try it (see below).
 - **Nobody listed the sport.** Wave 1 goes straight to everyone else, and the AI tells Kagan "nobody's listed pickleball yet, so i'm asking people who might be down to try it."
 - **Nobody to ask at all** (no other active users, or all at their daily limit). The request closes on the spot and the AI tells Kagan directly, without sending any invites.
-- **Kagan cancels.** Once the group chat exists, one message there: "heads up, kagan called off hoops 7pm tonight." Before that, anyone who said yes gets it one-to-one. Nobody is added afterwards.
+- **Someone who is in can't make it** ("i can't make it anymore"). They are taken out of the group chat, the group gets "alex can't make it anymore, so there's 1 spot open again. asking around.", and their spot goes back to the game. A game that had filled reopens and invites resume. Allowed until the game starts.
+- **Asking about a game you're in** ("what time again?", "who's coming?"). moots sees every upcoming game each person is in, full or not, and answers from it.
+- **Kagan cancels.** This works until the game starts, even after it fills. Once the group chat exists, one message there: "heads up, kagan called off hoops 7pm tonight." Before that, anyone who said yes gets it one-to-one. Nobody is added afterwards.
 - **Late at night.** No invites go out between 11pm and 8am. A request for later in the day is filed and the requester is told invites start at 8am. A request that would start before 8am is not filed, and the requester is told why.
 
 ### Who gets invited

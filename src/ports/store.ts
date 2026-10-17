@@ -146,6 +146,13 @@ export interface RequestStore {
    */
   reopen(id: string): Promise<boolean>;
   /**
+   * Calls a request off while it is still looking or already full. Returns
+   * false if it was neither (already cancelled, or closed at its start).
+   */
+  cancel(id: string, at: Date): Promise<boolean>;
+  /** This user's own requests that are looking or full and start after `from`. */
+  listUpcomingByRequester(userId: string, from: Date): Promise<MeetupRequest[]>;
+  /**
    * Records that the requester was told everyone available has been asked.
    * Returns false if that was already recorded, so the notice goes out once.
    */

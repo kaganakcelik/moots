@@ -81,7 +81,12 @@ export const TOOLS = {
   },
   cancel_request: {
     description:
-      "Call off one of the user's own open requests. People who already said yes are told.",
+      'Call off a game the user organized (role organizer in my_games), whether still looking or already full, any time before it starts. Everyone who said yes is told.',
+    input: z.object({ request_id: z.string() }),
+  },
+  leave_game: {
+    description:
+      "Take the user out of a game they said yes to (role player in my_games) when they say they can't make it. Removes them from the group chat, tells the group, and reopens their spot. Not for games they organized; those are cancelled instead.",
     input: z.object({ request_id: z.string() }),
   },
   respond_to_invite: {
