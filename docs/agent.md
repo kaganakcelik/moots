@@ -78,7 +78,7 @@ The activity list in the prompt and in the tool schemas is generated from `src/d
 
 For the person's own open requests, the state lists `who_is_in` (first names) and `group_chat_started`, so "who's coming?" is answered correctly and the AI never promises to text them when the chat starts after it already has. An eval case covers it.
 
-The turn state also has `closed_invites`: this person's invites from the last 24 hours to someone else's plan that ended before they answered, each with `from` and `ended` (`filled`, `started` or `called_off`). Without it, a late "yeah" to a game that had filled looked like a reply to nothing, and the AI flagged it. Now it answers "sam's game filled up, i'll hit you up next time", and an eval case checks that. It is at most 2 entries, since nobody gets more than 2 invites a day.
+The turn state also has `closed_invites`: this person's invites from the last 24 hours to someone else's plan that ended before they answered, each with `from` and `ended` (`filled`, `started` or `called_off`). Without it, a late "yeah" to a game that had filled looked like a reply to nothing, and the AI flagged it. Now it answers "sam's game filled up, i'll hit you up next time", and an eval case checks that. It is at most 4 entries, since nobody gets more than 4 invites a day.
 
 The profile in the turn state has `request_from_signup`: what the person asked for before finishing signup, saved with `save_request_for_later`, shown for 24 hours. When `set_interests` completes signup with one saved, its result tells the AI to ask whether they still want it instead of sending the usage example. Without this, "need 2 for hoops tonight" as a first text was lost once onboarding started. Two eval cases cover it.
 

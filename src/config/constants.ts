@@ -19,7 +19,7 @@ export const DEFAULT_SETTINGS = {
   /** How long to wait for answers before inviting the next wave. */
   waveIntervalMs: 10 * MINUTE,
   /** Most invites one person can receive in any rolling 24 hours. */
-  maxInvitesPerDay: 2,
+  maxInvitesPerDay: 4,
 
   /** Follow-up level 1: reply wanted, no rush. */
   nudgeDelayLevel1Ms: 6 * HOUR,
@@ -60,7 +60,7 @@ export const DEFAULT_SETTINGS = {
   /**
    * How far back the AI is shown invites that closed before the person
    * answered, so a late "yeah" gets "that one filled up". The daily invite
-   * limit keeps this to at most 2.
+   * limit keeps this to at most 4.
    */
   closedInviteLookbackMs: 24 * HOUR,
 

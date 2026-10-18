@@ -79,7 +79,7 @@ Someone can be invited to a request only if all of these hold:
 - They finished onboarding.
 - They have not opted out.
 - They are not the requester and have not already been invited to this request.
-- They have received fewer than 2 invites in the past 24 hours.
+- They have received fewer than 4 invites in the past 24 hours.
 
 Among those, the order is:
 

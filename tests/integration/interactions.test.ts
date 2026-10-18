@@ -123,9 +123,14 @@ describe('feature interactions', () => {
   it('keeps looking after everyone is at their daily limit, and finds them a day later', async () => {
     const [sam] = await Promise.all([app.onboardedUser('Sam', ['basketball'])]);
     const other = await app.onboardedUser('Other', ['basketball']);
-    // Sam gets two invites from Other's requests, reaching the limit.
-    await ask(other, { startsAt: new Date(START.getTime() + 2 * DAY), location: 'a' });
-    await ask(other, { startsAt: new Date(START.getTime() + 2 * DAY + HOUR), location: 'b' });
+    const another = await app.onboardedUser('Another', ['basketball']);
+    // Sam gets four invites from their requests, reaching the limit.
+    for (const [i, who] of [other, other, another, another].entries()) {
+      await ask(who, {
+        startsAt: new Date(START.getTime() + 2 * DAY + i * HOUR),
+        location: `${i}`,
+      });
+    }
     app.messaging.texts.length = 0;
 
     // Kagan's game is three days out; nobody can be asked today.

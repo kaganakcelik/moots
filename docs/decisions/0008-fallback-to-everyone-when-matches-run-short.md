@@ -22,4 +22,4 @@ Invites to people who did not list the activity say so ("it's not on your list, 
 
 ## Cost
 
-More texts to people about things they did not list. The daily limit of 2 invites per person caps it. Watch opt-outs that follow a "try it" invite. If they rise, add a per-person "only my sports" setting, or require an activity to be similar to one they listed.
+More texts to people about things they did not list. The daily limit of 4 invites per person caps it. Watch opt-outs that follow a "try it" invite. If they rise, add a per-person "only my sports" setting, or require an activity to be similar to one they listed.

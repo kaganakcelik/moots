@@ -6,6 +6,8 @@
 
 A user asks for people when they want them ("need 2 to hoop tn"). moots invites matching users 5 at a time, 10 minutes apart, until the spots fill or time runs out. No one receives more than 2 invites in 24 hours. Invites are never nudged.
 
+**Update 2026-10-18:** the limit is now 4 invites in 24 hours. Right after launch there were few users, and at 2 the handful who listed an activity ran out of invites quickly, leaving requests unfilled. Watch opt-outs; lowering it again is one setting (`maxInvitesPerDay`).
+
 ## Why
 
 - Asking in the moment is the product's core promise.

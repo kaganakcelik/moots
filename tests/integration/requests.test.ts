@@ -156,12 +156,15 @@ describe('requests', () => {
     expect(results.filter((r) => !r.ok)).toHaveLength(1);
   });
 
-  it('never invites someone more than twice in a day', async () => {
+  it('never invites someone more than 4 times in a day', async () => {
     const [sam] = await hoopers(1);
-    const jo = await app.onboardedUser('Jordan', ['basketball']);
+    const others = [];
+    for (const name of ['Jordan', 'Mia', 'Ana', 'Bo']) {
+      others.push(await app.onboardedUser(name, ['basketball']));
+    }
 
-    // Three different people each ask for hoops; Sam is eligible for all three.
-    for (const requester of [kagan, jo, await app.onboardedUser('Mia', ['basketball'])]) {
+    // Five different people each ask for hoops; Sam is eligible for all five.
+    for (const requester of [kagan, ...others]) {
       await createRequest(app.deps, requester, {
         activity: 'basketball',
         spots: 3,
@@ -171,7 +174,7 @@ describe('requests', () => {
       await app.worker.runUntilIdle();
     }
     const invitesToSam = app.messaging.textsTo(sam!.phone).filter((t) => t.includes('you in?'));
-    expect(invitesToSam).toHaveLength(2);
+    expect(invitesToSam).toHaveLength(4);
   });
 
   it('asks people who listed the activity first, and never the requester', async () => {

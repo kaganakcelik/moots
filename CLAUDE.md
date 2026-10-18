@@ -53,7 +53,7 @@ Do not reopen these without the user asking. Reasons are in `docs/decisions/`.
 
 - Onboarding: name, UT email, emailed link with a confirm button, interests, one usage example, then quiet.
 - UT email: domain is `utexas.edu` or ends in `.utexas.edu`.
-- Requests are on demand. Invites go out 5 at a time, 10 minutes apart. Max 2 invites per person per 24 hours. A request stays open until it starts or fills.
+- Requests are on demand. Invites go out 5 at a time, 10 minutes apart. Max 4 invites per person per 24 hours. A request stays open until it starts or fills.
 - Invites go first to people who listed the activity; they get wave 1 to themselves. When they run short, later waves ask everyone else whether they would try it (wave 1 does, if nobody listed it), with a different invite; a yes adds the activity to their interests. See `docs/decisions/0008-fallback-to-everyone-when-matches-run-short.md`.
 - Off-list activities are allowed (activity `other` plus a short name). Locations must be public or shared spaces, never homes or rooms.
 - Anything a user types that others will read (name, activity name, location, game name, note) passes a word/place check in code and a separate AI check before it is saved. Blocked means nothing sent, ask to rephrase, flag. See `docs/decisions/0010-content-checks-and-off-list-activities.md`.
