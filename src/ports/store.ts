@@ -18,6 +18,7 @@ import type {
   Message,
   MessageDirection,
   MessageKind,
+  OnboardingStep,
   RequestStatus,
   User,
 } from '../domain/types.js';
@@ -284,6 +285,53 @@ export interface Metrics {
   openFlags: number;
 }
 
+/** One row of the dashboard's user list. */
+export interface AdminUserRow {
+  user: User;
+  interests: string[];
+  lastMessageAt: Date | null;
+  messageCount: number;
+}
+
+/** A text with who it was to or from, for the dashboard's live feed. */
+export interface AdminMessageRow {
+  message: Message;
+  firstName: string | null;
+  phone: string;
+}
+
+/** An invite as the dashboard shows it under a request. */
+export interface AdminInviteRow {
+  invite: Invite;
+  firstName: string | null;
+}
+
+/** A request with its requester and every invite, for the dashboard. */
+export interface AdminRequestRow {
+  request: MeetupRequest;
+  requesterFirstName: string | null;
+  invites: AdminInviteRow[];
+}
+
+/**
+ * Read-only queries for the admin dashboard. Each has a hard limit so no
+ * page can pull the whole database.
+ */
+export interface AdminStore {
+  /** Users, newest first, optionally only those at one signup step. */
+  listUsers(options: { step: OnboardingStep | null; limit: number }): Promise<AdminUserRow[]>;
+  /** The newest texts across everyone, newest first. */
+  recentMessages(limit: number): Promise<AdminMessageRow[]>;
+  /** Open requests, plus ones that closed since `closedSince`, soonest start first. */
+  listRequests(options: {
+    closedSince: Date;
+    requesterId: string | null;
+    limit: number;
+  }): Promise<AdminRequestRow[]>;
+  /** Invites this user received, newest first, with the request and who asked. */
+  listInvitesForUser(userId: string, limit: number): Promise<InviteWithRequest[]>;
+}
+
 export interface Store {
   users: UserStore;
   verifications: VerificationStore;
@@ -294,5 +342,6 @@ export interface Store {
   jobs: JobStore;
   inbox: InboxStore;
   flags: FlagStore;
+  admin: AdminStore;
   metrics(): Promise<Metrics>;
 }

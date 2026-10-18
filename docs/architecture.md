@@ -46,7 +46,7 @@ The code is organised as ports and adapters. Dependencies point inward: outer la
 | Agent contract | `src/agent`                                      | The system prompt and the tool definitions. Provider-independent.                           | Domain, ports        |
 | Application    | `src/app`                                        | Use cases: onboarding, requests, conversation. All product behavior.                        | Domain, ports, agent |
 | Adapters       | `src/adapters`                                   | Photon, Claude, Resend, Postgres, and fakes                                                 | Everything above     |
-| Entry points   | `src/http`, `src/jobs`, `src/cli`, `src/main.ts` | The web server, the worker, the simulator, and wiring                                       | Everything           |
+| Entry points   | `src/http`, `src/jobs`, `src/cli`, `src/main.ts` | The web server (verification pages, admin dashboard), the worker, the simulator, and wiring | Everything           |
 
 Two rules keep this honest:
 

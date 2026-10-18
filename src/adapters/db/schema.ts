@@ -120,7 +120,11 @@ export const messages = pgTable(
     providerMessageId: text('provider_message_id'),
     createdAt: instant('created_at').notNull(),
   },
-  (t) => [index('messages_user_seq_idx').on(t.userId, t.seq)],
+  (t) => [
+    index('messages_user_seq_idx').on(t.userId, t.seq),
+    // The admin dashboard's live feed reads the newest texts across everyone.
+    index('messages_seq_idx').on(t.seq),
+  ],
 );
 
 export const requests = pgTable(

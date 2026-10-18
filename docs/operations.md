@@ -61,9 +61,24 @@ Group chats are simulated on the free plan: each member gets the intro as a one-
 
 The worker serializes each user's texts in process memory. Two instances could handle two texts from the same user at once. Keep the service at a single instance until the per-key lock is moved into the database; see [known-issues.md](known-issues.md).
 
+## Admin dashboard
+
+Open https://go.bemoots.com/admin in a browser. It asks for a username and password: type anything as the username and `ADMIN_TOKEN` as the password. The browser remembers it until you quit it, so do not log in on a shared computer.
+
+| Page                | Shows                                                                                                  |
+| ------------------- | ------------------------------------------------------------------------------------------------------ |
+| `/admin`            | Headline numbers, where people are in signup, the latest texts                                         |
+| `/admin/users`      | Everyone, newest first, filterable by signup step (e.g. stuck verifying email)                         |
+| `/admin/users/<id>` | One person: profile, what they asked during signup, their whole conversation, requests, invites, flags |
+| `/admin/requests`   | Open requests with who was invited and what each said, then ones that closed in the last two days      |
+| `/admin/messages`   | The latest 200 texts across everyone, newest first. Refreshes every 15 seconds.                        |
+| `/admin/flags`      | Open flags grouped by person, so the AI filing the same issue several times reads as one               |
+
+The pages only read; nothing on them changes data or sends a text. Everything users typed is escaped, the responses are never cached or indexed, and the content security policy allows no scripts. Without `ADMIN_TOKEN` set, every admin page is a 404. Code: `src/app/dashboard.ts` gathers the data, `src/http/dashboardPages.ts` renders it.
+
 ## Admin endpoints
 
-All need `Authorization: Bearer <ADMIN_TOKEN>`.
+All need `Authorization: Bearer <ADMIN_TOKEN>`. `/admin/flags` answers JSON unless a browser asks for a page.
 
 ```
 curl -H "Authorization: Bearer $ADMIN_TOKEN" https://go.bemoots.com/admin/metrics

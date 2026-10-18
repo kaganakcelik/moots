@@ -1,0 +1,1 @@
+CREATE INDEX "messages_seq_idx" ON "messages" USING btree ("seq");

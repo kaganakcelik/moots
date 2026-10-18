@@ -67,6 +67,8 @@ Every text in and out of every one-to-one thread.
 
 This table is the agent's conversation history, the audit trail, and the source for reply-rate metrics.
 
+Indexed by `(user_id, seq)` for one person's history, and by `seq` alone for the admin dashboard's feed of the newest texts across everyone.
+
 ### `requests`
 
 One row per "I need people for X".

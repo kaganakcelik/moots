@@ -8,6 +8,8 @@ import { and, asc, count, desc, eq, gte, inArray, isNull, lt, lte, max, ne, or }
 import type { Candidate, Invite, MeetupRequest, Message, User } from '../../domain/types.js';
 import type {
   AcceptResult,
+  AdminRequestRow,
+  AdminStore,
   CheckinStore,
   FlagStore,
   InboxStore,
@@ -640,6 +642,99 @@ function flagStore(db: Db): FlagStore {
   };
 }
 
+function adminStore(db: Db): AdminStore {
+  return {
+    async listUsers({ step, limit }) {
+      const stats = db
+        .select({
+          userId: messages.userId,
+          last: max(messages.createdAt).as('last'),
+          n: count().as('n'),
+        })
+        .from(messages)
+        .groupBy(messages.userId)
+        .as('stats');
+      const rows = await db
+        .select({ user: users, last: stats.last, n: stats.n })
+        .from(users)
+        .leftJoin(stats, eq(stats.userId, users.id))
+        .where(step ? eq(users.onboardingStep, step) : undefined)
+        .orderBy(desc(users.createdAt))
+        .limit(limit);
+      const ids = rows.map((r) => r.user.id);
+      const [listed, other] = ids.length
+        ? await Promise.all([
+            db
+              .select({ userId: userInterests.userId, label: userInterests.activity })
+              .from(userInterests)
+              .where(inArray(userInterests.userId, ids)),
+            db
+              .select({ userId: userOtherInterests.userId, label: userOtherInterests.label })
+              .from(userOtherInterests)
+              .where(inArray(userOtherInterests.userId, ids)),
+          ])
+        : [[], []];
+      const interests = new Map<string, string[]>();
+      for (const row of [...listed, ...other]) {
+        interests.set(row.userId, [...(interests.get(row.userId) ?? []), row.label]);
+      }
+      return rows.map((r) => ({
+        user: r.user,
+        interests: interests.get(r.user.id) ?? [],
+        // A subquery's aggregate can come back as text, not a Date.
+        lastMessageAt: r.last ? new Date(r.last) : null,
+        messageCount: Number(r.n ?? 0),
+      }));
+    },
+
+    recentMessages: (limit) =>
+      db
+        .select({ message: messages, firstName: users.firstName, phone: users.phone })
+        .from(messages)
+        .innerJoin(users, eq(messages.userId, users.id))
+        .orderBy(desc(messages.seq))
+        .limit(limit),
+
+    async listRequests({ closedSince, requesterId, limit }) {
+      const rows = await db
+        .select({ request: requests, requesterFirstName: users.firstName })
+        .from(requests)
+        .innerJoin(users, eq(requests.requesterId, users.id))
+        .where(
+          and(
+            or(eq(requests.status, 'open'), gte(requests.startsAt, closedSince)),
+            requesterId ? eq(requests.requesterId, requesterId) : undefined,
+          ),
+        )
+        .orderBy(desc(requests.startsAt))
+        .limit(limit);
+      const ids = rows.map((r) => r.request.id);
+      const inviteRows = ids.length
+        ? await db
+            .select({ invite: invites, firstName: users.firstName })
+            .from(invites)
+            .innerJoin(users, eq(invites.userId, users.id))
+            .where(inArray(invites.requestId, ids))
+            .orderBy(asc(invites.sentAt))
+        : [];
+      return rows.map((r): AdminRequestRow => ({
+        ...r,
+        invites: inviteRows.filter((i) => i.invite.requestId === r.request.id),
+      }));
+    },
+
+    listInvitesForUser: (userId, limit) =>
+      db
+        .select({ invite: invites, request: requests, requesterFirstName: users.firstName })
+        .from(invites)
+        .innerJoin(requests, eq(invites.requestId, requests.id))
+        .innerJoin(users, eq(requests.requesterId, users.id))
+        .where(eq(invites.userId, userId))
+        .orderBy(desc(invites.sentAt))
+        .limit(limit),
+  };
+}
+
 /** Counts used by GET /admin/metrics. See docs/operations.md for how to read them. */
 async function metrics(db: Db): Promise<Metrics> {
   const [allUsers, requestRows, inviteRows, checkinRows, flagRows] = await Promise.all([
@@ -689,6 +784,7 @@ export function createStore(db: Db): Store {
     jobs: jobStore(db),
     inbox: inboxStore(db),
     flags: flagStore(db),
+    admin: adminStore(db),
     metrics: () => metrics(db),
   };
 }

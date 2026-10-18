@@ -87,6 +87,14 @@ export const DEFAULT_SETTINGS = {
    */
   maxRequestsPerDay: 5,
 
+  /** Rows on the admin dashboard's user list and live feed. Hard caps so a page stays fast. */
+  dashboardUserLimit: 1000,
+  dashboardFeedLimit: 200,
+  /** Texts shown on one user's dashboard page, newest kept. */
+  dashboardConversationLimit: 500,
+  /** How far back the dashboard's requests page lists closed requests, by start time. */
+  dashboardClosedRequestsMs: 48 * HOUR,
+
   /** How many recent texts the agent is shown as conversation history. */
   agentHistoryLimit: 20,
 
