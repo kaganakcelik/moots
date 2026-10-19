@@ -78,6 +78,13 @@
       "when": 1792351424710,
       "tag": "0010_messages_seq_index",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1792438502357,
+      "tag": "0011_user_name_changed_at",
+      "breakpoints": true
     }
   ]
 }

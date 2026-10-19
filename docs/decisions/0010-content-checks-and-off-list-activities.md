@@ -23,6 +23,14 @@
 - A fixed list cannot capture every niche interest, and turning those people away is worse than an imperfect match.
 - A word list alone misses meaning ("netflix and chill"). An AI check alone can be argued with and can be down. Each layer covers the other's gap.
 
+## Update 2026-10-19: names
+
+A user renamed himself "Negus" after signup, and both layers passed it: it is a real word, so the whole-word list had no reason to block it, and the AI judged it a plausible name. Names now get more than other fields:
+
+- **A names-only word check** (`hasBlockedName`) that matches slurs and their sound-alikes anywhere in the name, with "6", "9" and "q" read as "g". Matching inside words is safe for names but would block real places, so other fields keep the whole-word check.
+- **The AI check is told** that a name which sounds like a slur or a crude phrase read aloud is inappropriate even if innocently spelled ("Negus", "Gabe Itch", "Ben Dover").
+- **Once a week**: after signup a name can change once every 7 days (`nameChangeCooldownMs`). He had tried three names in a minute.
+
 ## Rejected
 
 - **A broad profanity filter.** It blocks real places and names.

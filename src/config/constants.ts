@@ -67,6 +67,13 @@ export const DEFAULT_SETTINGS = {
   /** How long a request made during signup is kept to pick up afterwards. */
   pendingRequestTtlMs: 24 * HOUR,
 
+  /**
+   * How often a signed-up user can change their name. Their name is in every
+   * invite they send; renaming several times a minute was how a troll got an
+   * offensive name past the checks. Changes during signup are not limited.
+   */
+  nameChangeCooldownMs: 7 * 24 * HOUR,
+
   /** Lifetime of an emailed verification link. */
   verificationTtlMs: 1 * HOUR,
   /** Most verification emails one user can trigger per hour. */

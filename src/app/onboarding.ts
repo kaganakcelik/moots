@@ -39,7 +39,14 @@ export type SetNameResult =
    * shown to other students. check_unavailable: the content check could not
    * run; nothing was saved and they can try again shortly.
    */
-  | { ok: false; reason: 'invalid_name' | 'not_allowed' | 'check_unavailable' };
+  | { ok: false; reason: 'invalid_name' | NameProblem };
+
+/**
+ * not_allowed: it cannot be shown to other students. check_unavailable: the
+ * content check could not run. name_change_too_soon: they changed it within
+ * the last week. Nothing is saved in any of these cases.
+ */
+type NameProblem = 'not_allowed' | 'check_unavailable' | 'name_change_too_soon';
 
 /**
  * Checks a first name before it is saved: it appears in every invite this
@@ -57,14 +64,40 @@ async function screenName(
   return screened.ok ? null : screened.reason;
 }
 
+/**
+ * Checks a new name and works out what to save with it. Once signed up, a
+ * name can change once a week; during signup it is free, since nobody sees it
+ * yet and typos get fixed. The same name again is not a change.
+ */
+async function checkNewName(
+  deps: Deps,
+  user: User,
+  rawName: string,
+  firstName: string,
+): Promise<{ ok: true; changedAt: Date | null } | { ok: false; reason: NameProblem }> {
+  const now = deps.clock.now();
+  const signedUp = user.onboardingStep === 'active';
+  const isChange = user.firstName?.toLowerCase() !== firstName.toLowerCase();
+  if (signedUp && isChange && user.nameChangedAt) {
+    const since = now.getTime() - user.nameChangedAt.getTime();
+    if (since < deps.settings.nameChangeCooldownMs) {
+      return { ok: false, reason: 'name_change_too_soon' };
+    }
+  }
+  const problem = await screenName(deps, user, rawName);
+  if (problem) return { ok: false, reason: problem };
+  return { ok: true, changedAt: signedUp && isChange ? now : null };
+}
+
 /** Saves the user's first name. This is the moment a bare record becomes a profile. */
 export async function setName(deps: Deps, user: User, rawName: string): Promise<SetNameResult> {
   const firstName = cleanFirstName(rawName);
   if (!firstName) return { ok: false, reason: 'invalid_name' };
-  const problem = await screenName(deps, user, rawName);
-  if (problem) return { ok: false, reason: problem };
+  const checked = await checkNewName(deps, user, rawName, firstName);
+  if (!checked.ok) return checked;
   await deps.store.users.update(user.id, {
     firstName,
+    ...(checked.changedAt ? { nameChangedAt: checked.changedAt } : {}),
     ...(user.onboardingStep === 'awaiting_name' ? { onboardingStep: 'awaiting_email' } : {}),
   });
   return { ok: true, firstName };
@@ -219,16 +252,15 @@ export async function updateProfile(
   deps: Deps,
   user: User,
   patch: { firstName?: string; skillLevel?: string; homeArea?: string; availability?: string },
-): Promise<
-  { ok: true } | { ok: false; reason: 'invalid_name' | 'not_allowed' | 'check_unavailable' }
-> {
+): Promise<{ ok: true } | { ok: false; reason: 'invalid_name' | NameProblem }> {
   const changes: Parameters<Deps['store']['users']['update']>[1] = {};
   if (patch.firstName !== undefined) {
     const firstName = cleanFirstName(patch.firstName);
     if (!firstName) return { ok: false, reason: 'invalid_name' };
-    const problem = await screenName(deps, user, patch.firstName);
-    if (problem) return { ok: false, reason: problem };
+    const checked = await checkNewName(deps, user, patch.firstName, firstName);
+    if (!checked.ok) return checked;
     changes.firstName = firstName;
+    if (checked.changedAt) changes.nameChangedAt = checked.changedAt;
   }
   if (patch.skillLevel !== undefined) changes.skillLevel = patch.skillLevel.slice(0, 60);
   if (patch.homeArea !== undefined) changes.homeArea = patch.homeArea.slice(0, 80);

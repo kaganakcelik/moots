@@ -99,6 +99,28 @@ export function hasBlockedLanguage(text: string): boolean {
 }
 
 /**
+ * Slurs and their sound-alikes, checked only in names and matched anywhere in
+ * the name, not just as whole words: a name has no reason to contain one, and
+ * dodges hide them inside made-up names ("GigaN166a"). Places and notes keep
+ * the whole-word check, where substrings would block real things (Montenegro).
+ * Real names that look close (Nigel, Negin) contain none of these.
+ */
+const BLOCKED_IN_NAMES = ['nigg', 'nibba', 'negus', 'negro', 'kneegrow'] as const;
+
+/** Digits and letters swapped in for a "g" in names: "n166a", "niqqa". */
+const NAME_LOOKALIKES: Record<string, string> = { '6': 'g', '9': 'g', q: 'g' };
+
+/** True if a name is, contains or sounds like a slur, or uses a blocked term. */
+export function hasBlockedName(name: string): boolean {
+  if (hasBlockedLanguage(name)) return true;
+  const squeezed = [...name.toLowerCase()]
+    .map((c) => NAME_LOOKALIKES[c] ?? LOOKALIKES[c] ?? c)
+    .join('')
+    .replace(/[^a-z]/g, '');
+  return BLOCKED_IN_NAMES.some((term) => squeezed.includes(term));
+}
+
+/**
  * True if a location is plainly someone's home: "my place", "my room", "my
  * apartment", "room 312", "apt 4b" or a street address. Shared parts of a
  * dorm ("Jester lounge", "Kinsolving study room") are fine; the AI check

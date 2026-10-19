@@ -98,6 +98,7 @@ If the result is starts_before_quiet_hours_end, nothing was filed: it is late at
 If the result is duplicate_request, they already have that one going (existing shows it, with status open if moots is still looking or filled if it came together). Nothing new was filed. Tell them it is already on, and do not say you are asking around again. If they really want a second, separate game, ask them to give it a different time.
 
 If the result is onboarding_incomplete, steer them back to the step they are on.
+If set_name or update_profile returns name_change_too_soon, they already changed their name this week. Nothing was saved. Say they can change it again in a week; do not retry.
 If the result is too_many_requests, they have filed the most plans moots takes in a day. Nothing was filed. Say so plainly and that they can ask again tomorrow; do not retry.
 
 # Invites

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { setName } from '../../src/app/onboarding.js';
+import { setName, updateProfile } from '../../src/app/onboarding.js';
 import { createRequest, respondToInvite } from '../../src/app/requests.js';
 import type { User } from '../../src/domain/types.js';
 import { createTestApp, HOUR, MINUTE, START, type TestApp } from '../helpers.js';
@@ -39,6 +39,53 @@ describe('what other students can be sent', () => {
       expect(app.moderator.checked.length).toBe(asked);
       expect((await app.deps.store.users.findById(user.id))!.firstName).toBeNull();
       expect(await flags()).toHaveLength(1);
+    });
+  });
+
+  describe('name changes after signup', () => {
+    const reload = async () => (kagan = (await app.deps.store.users.findById(kagan.id))!);
+
+    it('refuses a sound-alike slur by code alone, even when the AI would allow it', async () => {
+      expect(await updateProfile(app.deps, kagan, { firstName: 'Negus' })).toEqual({
+        ok: false,
+        reason: 'not_allowed',
+      });
+      expect((await reload()).firstName).toBe('Kagan');
+    });
+
+    it('allows one change a week', async () => {
+      expect(await updateProfile(app.deps, kagan, { firstName: 'Kagz' })).toEqual({ ok: true });
+      expect(await setName(app.deps, await reload(), 'Gabe')).toEqual({
+        ok: false,
+        reason: 'name_change_too_soon',
+      });
+      expect((await reload()).firstName).toBe('Kagz');
+
+      app.clock.advance(7 * 24 * HOUR + MINUTE);
+      expect(await setName(app.deps, await reload(), 'Gabe')).toEqual({
+        ok: true,
+        firstName: 'Gabe',
+      });
+    });
+
+    it('does not count giving the same name again', async () => {
+      await updateProfile(app.deps, kagan, { firstName: 'Kagz' });
+      expect(await updateProfile(app.deps, await reload(), { firstName: 'kagz' })).toEqual({
+        ok: true,
+      });
+    });
+
+    it('never limits changes during signup', async () => {
+      const { user } = await app.deps.store.users.findOrCreateByPhone(
+        '+15125550999',
+        app.clock.now(),
+      );
+      let current = user;
+      for (const name of ['jon', 'john', 'johnny']) {
+        expect((await setName(app.deps, current, name)).ok).toBe(true);
+        current = (await app.deps.store.users.findById(user.id))!;
+      }
+      expect(current.firstName).toBe('Johnny');
     });
   });
 

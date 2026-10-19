@@ -54,6 +54,7 @@ export const users = pgTable('users', {
   // so it can be picked up once they are set up instead of being forgotten.
   pendingRequest: text('pending_request'),
   pendingRequestAt: instant('pending_request_at'),
+  nameChangedAt: instant('name_changed_at'),
   createdAt: instant('created_at').notNull(),
 });
 

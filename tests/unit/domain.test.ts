@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { nudgeTime, type NudgeRules } from '../../src/domain/followUp.js';
 import { requestExpiry, selectWave } from '../../src/domain/matching.js';
 import { cleanRequestText } from '../../src/domain/requestText.js';
-import { hasBlockedLanguage, looksPrivate } from '../../src/domain/contentFilter.js';
+import {
+  hasBlockedLanguage,
+  hasBlockedName,
+  looksPrivate,
+} from '../../src/domain/contentFilter.js';
 import { deferPastQuietHours, describeWhen, isQuietTime } from '../../src/domain/time.js';
 import type { Candidate } from '../../src/domain/types.js';
 import { parseUtEmail } from '../../src/domain/utEmail.js';
@@ -278,6 +282,18 @@ describe('content filter (layer 1)', () => {
       'lets fucking hoop',
     ]) {
       expect(hasBlockedLanguage(text), text).toBe(false);
+    }
+  });
+
+  it('blocks names that are or hide a slur, including sound-alikes', () => {
+    for (const name of ['Negus', 'negus', 'n1gga', 'Niqqa', 'GigaN166a', 'kneegrow', 'f4ggot']) {
+      expect(hasBlockedName(name), name).toBe(true);
+    }
+  });
+
+  it('allows real names that look close to one', () => {
+    for (const name of ['Nigel', 'Nico', 'Negin', 'Nygaard', 'Kagan', 'Aaditya', 'Dick', 'Qasim']) {
+      expect(hasBlockedName(name), name).toBe(false);
     }
   });
 

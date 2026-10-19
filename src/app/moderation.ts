@@ -8,7 +8,7 @@
  * the action is held ("try again in a sec") rather than let unchecked text
  * through. Every block raises a flag so the team sees who is trying.
  */
-import { hasBlockedLanguage, looksPrivate } from '../domain/contentFilter.js';
+import { hasBlockedLanguage, hasBlockedName, looksPrivate } from '../domain/contentFilter.js';
 import type { User } from '../domain/types.js';
 import type { ModerationField } from '../ports/services.js';
 import type { Deps } from './deps.js';
@@ -38,7 +38,9 @@ export async function screenForOthers(
   const present = fields.filter((f) => f.value.trim() !== '');
 
   for (const f of present) {
-    if (hasBlockedLanguage(f.value)) {
+    const blocked =
+      f.field === 'first_name' ? hasBlockedName(f.value) : hasBlockedLanguage(f.value);
+    if (blocked) {
       return block(deps, user, f, 'inappropriate', 'blocked word (layer 1)');
     }
   }

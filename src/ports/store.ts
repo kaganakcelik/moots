@@ -46,6 +46,7 @@ export interface UserStore {
         | 'linePhone'
         | 'pendingRequest'
         | 'pendingRequestAt'
+        | 'nameChangedAt'
       >
     >,
   ): Promise<User>;

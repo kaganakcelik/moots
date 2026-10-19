@@ -40,6 +40,8 @@ export interface User {
   /** Something they asked for before signup finished, in their words. */
   pendingRequest: string | null;
   pendingRequestAt: Date | null;
+  /** When a signed-up user last changed their name, for the change limit. */
+  nameChangedAt: Date | null;
   createdAt: Date;
 }
 

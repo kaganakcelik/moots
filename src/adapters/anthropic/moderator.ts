@@ -40,7 +40,7 @@ Not allowed, as problem "inappropriate":
 - sexual content or innuendo, dating or hookups, looking for a specific gender to come over, "netflix and chill";
 - slurs, harassment, or anything aimed at a specific person;
 - drugs, or anything illegal or dangerous;
-- crude names (a first_name must look like a real first name or nickname).
+- crude names (a first_name must look like a real first name or nickname). A name that sounds like a slur or a crude phrase when read aloud is inappropriate even if it is spelled innocently or is a real word elsewhere: "Negus", "Gabe Itch", "Mike Hunt", "Ben Dover".
 Swearing on its own is fine ("lets fucking hoop"), as are ordinary words that look rude out of context (Cockrell, Dick, Sussex).
 
 Not allowed, as problem "private_place" (field "location"): a place that clearly is someone's private home or room: "my place", "Sam's apartment", a house, a dorm room, a room number, or a street address that is a residence. Allowed: anywhere public or shared, including dorm common areas (Jester lounge, Kinsolving study room), campus buildings, courts, gyms, parks, cafes, restaurants and bars.
