@@ -5,11 +5,27 @@
  * talking to comes from this snapshot plus the recent messages, both read
  * fresh from the database, so it can never act on stale state.
  */
-import type { RequestStatus, User } from '../domain/types.js';
+import { activityPhrase } from '../domain/activities.js';
+import { describeWhen } from '../domain/time.js';
+import type { HeldAction, RequestStatus, User } from '../domain/types.js';
 import type { AgentTurn, AgentTrigger, TranscriptLine } from '../ports/services.js';
 import type { Deps } from './deps.js';
 import { freshPendingRequest } from './onboarding.js';
 import { summarizeRequest } from './requests.js';
+
+/** A held action as the AI reads it: the plan they filed, or the game they said yes to. */
+function describeHeld(deps: Deps, held: HeldAction | null): Record<string, unknown> | null {
+  if (!held) return null;
+  if (held.kind === 'accept') return { kind: 'yes_to_invite', request_id: held.requestId };
+  return {
+    kind: 'request',
+    activity_casual: activityPhrase(held.activity, held.event, held.customActivity),
+    people_needed: held.spots,
+    when: describeWhen(new Date(held.startsAt), deps.clock.now(), deps.settings.timeZone),
+    location: held.location,
+    note: held.note,
+  };
+}
 
 /** The user's profile and everything currently in flight for them. */
 export async function buildState(deps: Deps, user: User): Promise<Record<string, unknown>> {
@@ -93,6 +109,8 @@ export async function buildState(deps: Deps, user: User): Promise<Record<string,
       availability: user.availability,
       // Something they asked for before signup finished, to pick up once they are set up.
       request_from_signup: freshPendingRequest(deps, user),
+      // What code will do the moment they verify their email.
+      held_until_verified: describeHeld(deps, user.heldAction),
     },
     my_games: games,
     open_invites: openInvites.map(({ invite, request, requesterFirstName }) => ({

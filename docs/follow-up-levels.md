@@ -11,7 +11,7 @@ Every text moots sends carries a level that says whether to nudge if the person 
 ## Who sets the level
 
 - **AI replies:** Claude chooses, because it knows whether it just asked a question and how urgent it is. The level applies to the last text of the reply.
-- **Templates:** fixed in code. The interests question and the post-meetup check-in are level 1. Everything else is 0.
+- **Templates:** fixed in code. The post-meetup check-in is level 1. Everything else is 0, including the text sent when someone verifies.
 - **Invites to other users:** always 0. If someone does not answer, the next wave goes out. Nudging people about a game they did not ask for gets the number blocked.
 
 ## The rules

@@ -16,3 +16,4 @@ Add a new numbered file when you make a decision of that kind. Do not edit an ol
 | [0008](0008-fallback-to-everyone-when-matches-run-short.md) | Ask everyone else when people who listed the activity run short       |
 | [0009](0009-rolling-group-chat.md)                          | The group chat starts at the first yes and grows until the start      |
 | [0010](0010-content-checks-and-off-list-activities.md)      | Check what users type before others see it; allow off-list activities |
+| [0011](0011-verify-email-at-first-commitment.md)            | Verify the UT email at the first request or yes, not at signup        |

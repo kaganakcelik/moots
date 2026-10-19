@@ -47,7 +47,8 @@ function enqueueForRequest(
   return deps.store.jobs.enqueue({ kind, payload, runAt, lockKey: requestLock(payload.requestId) });
 }
 
-function whenText(deps: Deps, request: MeetupRequest): string {
+/** When a request starts, as texts say it: "7pm tonight", "saturday at 2:30pm". */
+export function whenText(deps: Deps, request: MeetupRequest): string {
   return describeWhen(request.startsAt, deps.clock.now(), deps.settings.timeZone);
 }
 
@@ -105,7 +106,12 @@ export type CreateRequestResult =
         /** Something they typed cannot be sent to other students. See `field` and `problem`. */
         | 'not_allowed'
         /** The content check could not run. Nothing was filed; they can try again shortly. */
-        | 'check_unavailable';
+        | 'check_unavailable'
+        /**
+         * Their UT email is not verified yet. The plan passed every check and
+         * is held; it is filed as soon as they verify. Nothing was sent.
+         */
+        | 'verify_first';
       /** For duplicate_request: the request they already have, as the AI sees requests. */
       existing?: ReturnType<typeof summarizeRequest> & { status: string };
       /** For not_allowed: activity, location, event or note. */
@@ -215,6 +221,27 @@ export async function createRequest(
     return screened.reason === 'not_allowed'
       ? { ok: false, reason: 'not_allowed', field: screened.field, problem: screened.problem }
       : { ok: false, reason: 'check_unavailable' };
+  }
+
+  // Other students will plan around this, so the requester must be a verified
+  // student. The plan is held, already checked, and filed the moment they
+  // press the button in the email (onboarding.confirmVerification).
+  if (!user.emailVerifiedAt) {
+    await store.users.update(user.id, {
+      heldAction: {
+        kind: 'request',
+        activity: input.activity,
+        customActivity,
+        spots: input.spots,
+        startsAt: input.startsAt.toISOString(),
+        location,
+        event,
+        note,
+      },
+      pendingRequest: null,
+      pendingRequestAt: null,
+    });
+    return { ok: false, reason: 'verify_first' };
   }
 
   const request = await store.requests.create({
@@ -353,7 +380,9 @@ export async function sendWave(deps: Deps, requestId: string, wave: number): Pro
   for (const candidate of picked) {
     const invitee = await store.users.findById(candidate.userId);
     if (!invitee) continue;
-    const text = candidate.matchesInterest ? copy.invite(details) : copy.inviteToTry(details);
+    // "It's not on your list" reads oddly to someone who has no list yet.
+    const tryIt = !candidate.matchesInterest && (await hasAnyInterest(deps, invitee.id));
+    const text = tryIt ? copy.inviteToTry(details) : copy.invite(details);
     // Invites are always level 0. If someone does not answer, the next wave
     // goes out; nudging people about a game they did not ask for gets the
     // number blocked.
@@ -375,7 +404,8 @@ export type InviteResponseResult =
   /** creating: they are the first yes and the chat is being made. adding: they join an existing chat. */
   | { ok: true; outcome: 'accepted'; groupChat: 'creating' | 'adding' }
   | { ok: true; outcome: 'declined' }
-  | { ok: false; reason: 'no_invite' | 'full' | 'closed' };
+  /** verify_first: their UT email is not verified; the yes is held until it is. */
+  | { ok: false; reason: 'no_invite' | 'full' | 'closed' | 'verify_first' };
 
 /** Records a yes or no to an invite. A yes takes a spot only if one is left. */
 export async function respondToInvite(
@@ -393,6 +423,15 @@ export async function respondToInvite(
     if (invite.status === 'sent')
       await store.invites.setStatus(requestId, user.id, 'declined', now);
     return { ok: true, outcome: 'declined' };
+  }
+
+  // Saying yes puts them in a group chat with phone numbers visible, so only a
+  // verified student can. The yes is held without taking a spot, and carried
+  // out the moment they verify (onboarding.confirmVerification).
+  if (!user.emailVerifiedAt) {
+    if (invite.status !== 'sent') return { ok: false, reason: 'closed' };
+    await store.users.update(user.id, { heldAction: { kind: 'accept', requestId } });
+    return { ok: false, reason: 'verify_first' };
   }
 
   // They were asked whether they would try this and said yes, so it is one of
@@ -439,6 +478,12 @@ async function closeRequest(
     );
   }
   return true;
+}
+
+/** True if the user has listed at least one activity or other interest. */
+async function hasAnyInterest(deps: Deps, userId: string): Promise<boolean> {
+  const { activities, other } = await deps.store.users.getInterests(userId);
+  return activities.length > 0 || other.length > 0;
 }
 
 /** Adds a request's activity to a user's interests, keeping the rest. */

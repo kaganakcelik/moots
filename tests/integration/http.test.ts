@@ -38,13 +38,13 @@ describe('http', () => {
       expect(await isVerified()).toBe(false);
     });
 
-    it('verifies on POST and texts the interests question', async () => {
+    it('verifies on POST and texts them', async () => {
       const token = await sendLink();
       const response = await http.request(`/verify/${token}`, { method: 'POST' });
       expect(response.status).toBe(200);
       expect(await response.text()).toContain("you're verified");
       expect(await isVerified()).toBe(true);
-      expect(app.messaging.lastTextTo(PHONE)).toContain('what are you down for?');
+      expect(app.messaging.lastTextTo(PHONE)).toBe("verified, you're all set.");
     });
 
     it('returns 404 for an unknown link and 410 for an expired one', async () => {

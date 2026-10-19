@@ -1,12 +1,12 @@
 # 0004: Email verification by link, with a confirm button
 
-**Date:** 2026-10-12
+**Date:** 2026-10-12. When verification happens changed in [0011](0011-verify-email-at-first-commitment.md): at the first request or yes, not during signup.
 
 ## Decision
 
 To verify a UT address, moots emails a link. The link opens a page with a single button, and pressing the button verifies. Opening the link alone does nothing.
 
-When the button is pressed, moots texts the user the next question unprompted.
+When the button is pressed, moots texts the user unprompted. (Since 0011, that text says how their held request or yes went.)
 
 ## Why
 

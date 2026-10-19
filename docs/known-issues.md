@@ -4,13 +4,13 @@ What is risky, unconfirmed or deliberately limited in the current build. Delete 
 
 ## Not yet verified against real services
 
-| Area               | State                                                                                                                                                                                                               | To close it                                                                                           |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| **Claude agent**   | Verified on 2026-10-17: the sample set (`npm run eval`) passes 39 of 40 on `claude-haiku-5-5`; the miss is the flaky wording case below. Stress-tested in the simulator on 2026-10-13; see the open problems below. | Use `npm run sim` for a full onboarding and request, and add an eval case for anything it gets wrong. |
-| **Photon**         | Written from Photon's docs and SDK types (2026-10-14). Not yet run against the account. Group chats can't be tested on the free plan.                                                                               | Work through "To confirm" in [photon.md](photon.md#to-confirm).                                       |
-| **Resend**         | Written from the public API.                                                                                                                                                                                        | Send one real verification email.                                                                     |
-| **Supabase**       | The same SQL runs in tests on PGlite, but not yet against Supabase.                                                                                                                                                 | Run `npm run db:migrate` against a project and start the server.                                      |
-| **Prompt quality** | One round of tuning against the real model. 38 cases is a small sample.                                                                                                                                             | Add cases from real conversations as they come in.                                                    |
+| Area               | State                                                                                                                                                                                                                                      | To close it                                                                                           |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
+| **Claude agent**   | Verified on 2026-10-17: the sample set (`npm run eval`) passes 47 of 47 on `claude-haiku-5-5` (2026-10-19); the wording case below is still occasionally flaky. Stress-tested in the simulator on 2026-10-13; see the open problems below. | Use `npm run sim` for a full onboarding and request, and add an eval case for anything it gets wrong. |
+| **Photon**         | Written from Photon's docs and SDK types (2026-10-14). Not yet run against the account. Group chats can't be tested on the free plan.                                                                                                      | Work through "To confirm" in [photon.md](photon.md#to-confirm).                                       |
+| **Resend**         | Written from the public API.                                                                                                                                                                                                               | Send one real verification email.                                                                     |
+| **Supabase**       | The same SQL runs in tests on PGlite, but not yet against Supabase.                                                                                                                                                                        | Run `npm run db:migrate` against a project and start the server.                                      |
+| **Prompt quality** | One round of tuning against the real model. 38 cases is a small sample.                                                                                                                                                                    | Add cases from real conversations as they come in.                                                    |
 
 ## Product risks
 
@@ -26,7 +26,7 @@ Faculty, staff and some alumni have `utexas.edu` addresses. The rule accepts eve
 
 ### Verification emails may be filtered
 
-University mail filters are strict with automated email. The email is deliberately plain, and the nudge mentions junk. Watch the gap between `awaiting_verification` and `awaiting_interests` in the funnel.
+University mail filters are strict with automated email. The email is deliberately plain, and the nudge mentions junk. Watch how many people have a held action (`users.held_action` not null) but never verify: that is a request or yes lost to the email step.
 
 ### Group chats expose phone numbers
 

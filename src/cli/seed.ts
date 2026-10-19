@@ -37,7 +37,7 @@ export async function seedOnboardedUser(
   // (which would otherwise make an AI call per seeded person).
   await store.users.update(user.id, {
     firstName: seed.firstName,
-    onboardingStep: 'awaiting_email',
+    onboardingStep: 'awaiting_interests',
   });
 
   const submitted = await submitEmail(deps, await reload(user.id), seed.email);
@@ -47,8 +47,7 @@ export async function seedOnboardedUser(
   await confirmVerification(deps, token);
 
   await setInterests(deps, await reload(user.id), { activities: seed.activities, other: [] });
-  // Confirming sends the interests question, which schedules a nudge. A seeded
-  // user has already "answered" it, so that nudge should not fire.
+  // Nothing a seeded user is sent should leave a nudge waiting.
   await store.jobs.cancel(JOB_KINDS.nudge, conversationLock(seed.phone), clock.now());
   return reload(user.id);
 }

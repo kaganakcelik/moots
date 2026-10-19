@@ -7,9 +7,30 @@
  */
 import type { ActivityId, RequestActivity } from './activities.js';
 
-/** Where a user is in the getting-started flow. `active` means onboarding is done. */
-export type OnboardingStep =
-  'awaiting_name' | 'awaiting_email' | 'awaiting_verification' | 'awaiting_interests' | 'active';
+/**
+ * Where a user is in the getting-started flow. `active` means onboarding is
+ * done. Email verification is not a step: it is asked for the first time they
+ * file a request or say yes to an invite (see `HeldAction`).
+ */
+export type OnboardingStep = 'awaiting_name' | 'awaiting_interests' | 'active';
+
+/**
+ * What an unverified user tried to do, kept while they verify their email and
+ * carried out by code the moment they press the button.
+ */
+export type HeldAction =
+  | {
+      kind: 'request';
+      activity: RequestActivity;
+      customActivity: string | null;
+      spots: number;
+      /** ISO time. */
+      startsAt: string;
+      location: string;
+      event: string | null;
+      note: string | null;
+    }
+  | { kind: 'accept'; requestId: string };
 
 /**
  * How urgently moots should nudge if a text it sent goes unanswered.
@@ -42,6 +63,7 @@ export interface User {
   pendingRequestAt: Date | null;
   /** When a signed-up user last changed their name, for the change limit. */
   nameChangedAt: Date | null;
+  heldAction: HeldAction | null;
   createdAt: Date;
 }
 

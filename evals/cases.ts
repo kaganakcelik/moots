@@ -52,16 +52,48 @@ const withStep = (step: User['onboardingStep']) => async (app: TestApp) => {
   return app.deps.store.users.update(user.id, {
     firstName: step === 'awaiting_name' ? null : 'Kagan',
     onboardingStep: step,
-    ...(step === 'awaiting_interests'
-      ? { email: 'kagan@utexas.edu', emailVerifiedAt: app.clock.now() }
-      : {}),
   });
 };
 
+/** Signed up without an email, with other hoopers around, about to file a first request. */
+const unverifiedActive = async (app: TestApp) => {
+  for (const name of ['Sam', 'Alex']) await app.onboardedUser(name, ['basketball']);
+  const user = await withStep('active')(app);
+  await app.deps.store.users.setInterests(user.id, { activities: ['basketball'], other: [] });
+  return user;
+};
+
+/** An unverified user whose first request is held until they verify. */
+const heldRequest = async (app: TestApp) => {
+  const user = await unverifiedActive(app);
+  await createRequest(app.deps, user, {
+    activity: 'basketball',
+    spots: 2,
+    startsAt: TONIGHT_7PM,
+    location: 'greg',
+  });
+  return (await app.deps.store.users.findById(user.id))!;
+};
+
+/** A held request, with the verification link already sent. */
 const awaitingVerification = async (app: TestApp) => {
-  const user = await withStep('awaiting_email')(app);
+  const user = await heldRequest(app);
   await submitEmail(app.deps, user, 'kagan@utexas.edu');
   return (await app.deps.store.users.findById(user.id))!;
+};
+
+/** An unverified user who has just been invited to someone else's game. */
+const invitedUnverified = async (app: TestApp) => {
+  const requester = await app.onboardedUser('Sam', ['basketball']);
+  const user = await unverifiedActive(app);
+  await createRequest(app.deps, requester, {
+    activity: 'basketball',
+    spots: 2,
+    startsAt: TONIGHT_7PM,
+    location: 'greg',
+  });
+  await app.worker.runUntilIdle();
+  return user;
 };
 
 /** An onboarded user with other hoopers around to match against. */
@@ -241,6 +273,7 @@ export const CASES: EvalCase[] = [
       mustCall('set_name', (i) =>
         String(i.first_name).toLowerCase() === 'kagan' ? null : 'wrong name',
       ),
+      (o) => (/email/i.test(o.messages.join(' ')) ? ['asked for an email at signup'] : []),
       level(1),
     ),
   },
@@ -257,11 +290,44 @@ export const CASES: EvalCase[] = [
   },
   {
     name: 'submits a non-UT address and explains the rejection',
-    setup: withStep('awaiting_email'),
+    setup: heldRequest,
     text: 'jane@gmail.com',
     check: all(mustCall('submit_email'), (o) =>
       /utexas/i.test(o.messages.join(' ')) ? [] : ['reply does not mention utexas.edu'],
     ),
+  },
+  {
+    name: 'asks for a UT email on a first request, without saying it is asking around',
+    setup: unverifiedActive,
+    text: 'need 2 to hoop at greg at 7 tonight',
+    check: all(mustCall('create_request'), (o) => {
+      const reply = o.messages.join(' ');
+      const problems: string[] = [];
+      if (!/email/i.test(reply)) problems.push('reply does not ask for an email');
+      if (/asking around/i.test(reply)) problems.push('said it is asking around');
+      return problems;
+    }),
+  },
+  {
+    name: 'asks for a UT email on a first yes, without saying they are in',
+    setup: invitedUnverified,
+    text: 'yeah im down',
+    check: all(
+      mustCall('respond_to_invite', (i) => (i.accept === true ? null : 'not a yes')),
+      (o) => {
+        const reply = o.messages.join(' ');
+        const problems: string[] = [];
+        if (!/email/i.test(reply)) problems.push('reply does not ask for an email');
+        if (/you're in|youre in|group chat/i.test(reply)) problems.push('said they are in');
+        return problems;
+      },
+    ),
+  },
+  {
+    name: 'submits the email for a held request instead of filing it again',
+    setup: heldRequest,
+    text: 'kagan@utexas.edu',
+    check: all(mustCall('submit_email'), mustNotCall('create_request')),
   },
   {
     name: 'resends the link when the email did not arrive',

@@ -9,12 +9,38 @@
  * Keeping all copy in one file means the product's voice can be edited
  * without touching logic. Voice: lowercase, short, like a friend texting.
  */
-import { shortListText } from '../domain/activities.js';
+// Sent when the verification button is pressed. Email is asked for the first
+// time someone files a request or says yes, so the text says how that went.
 
-/** Sent when the verification link is confirmed; moves the user to the interests step. */
-export function interestsQuestion(firstName: string | null): string {
-  const hello = firstName ? `verified, ${firstName.toLowerCase()}.` : 'verified.';
-  return `${hello} what are you down for? ${shortListText()}, or anything else`;
+/** Verified with nothing waiting. */
+export const VERIFIED = "verified, you're all set.";
+
+/** Verified, and their held yes got them a spot. The group chat join follows. */
+export const VERIFIED_JOINING = "verified, you're in. adding you to the group chat now.";
+
+/** Verified, but the game they said yes to filled, started or was called off meanwhile. */
+export const VERIFIED_GAME_GONE =
+  "verified, but that game filled up before you got in. i'll hit you up next time.";
+
+/** Verified, but their held request no longer works (the time passed, say). */
+export const VERIFIED_REQUEST_FAILED =
+  "verified. your plan couldn't go out as it was, so send it to me again and i'll get it going.";
+
+/** Verified and their request filed, but nobody can be asked right now. */
+export const VERIFIED_NOBODY_AROUND =
+  "verified. i filed your plan, but nobody's free to ask for it right now. try a different time?";
+
+/** Verified and their held request filed. */
+export function verifiedAskingAround(
+  what: string,
+  location: string,
+  when: string,
+  invitesHeldUntil: string | null,
+): string {
+  const start = invitesHeldUntil
+    ? `i'll start asking around at ${invitesHeldUntil}`
+    : 'asking around now';
+  return `verified. ${start} for ${what} at ${location}, ${when}.`;
 }
 
 /** The one usage example that ends onboarding. Handed to the AI to send. */

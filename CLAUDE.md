@@ -51,7 +51,7 @@ Ports and adapters. Full detail in `docs/architecture.md`.
 
 Do not reopen these without the user asking. Reasons are in `docs/decisions/`.
 
-- Onboarding: name, UT email, emailed link with a confirm button, interests, one usage example, then quiet.
+- Onboarding: name, interests, one usage example, then quiet. The UT email (emailed link with a confirm button) is asked the first time someone files a request or says yes; what they tried is held and carried out when they verify. See `docs/decisions/0011-verify-email-at-first-commitment.md`.
 - UT email: domain is `utexas.edu` or ends in `.utexas.edu`.
 - Requests are on demand. Invites go out 5 at a time, 10 minutes apart. Max 4 invites per person per 24 hours. A request stays open until it starts or fills.
 - Invites go first to people who listed the activity; they get wave 1 to themselves. When they run short, later waves ask everyone else whether they would try it (wave 1 does, if nobody listed it), with a different invite; a yes adds the activity to their interests. See `docs/decisions/0008-fallback-to-everyone-when-matches-run-short.md`.
@@ -64,7 +64,7 @@ Do not reopen these without the user asking. Reasons are in `docs/decisions/`.
 
 ## Current state
 
-As of 2026-10-17: the agent passes the eval set (39 of 40 cases; the miss is the known flaky pickleball wording) on `claude-haiku-5-5` against the real API. Messaging moved from Linq to Photon (see `docs/photon.md` and `docs/decisions/0007-photon-for-imessage.md`). Photon is written from its docs and not yet run against the account. Testing is on Photon's free plan: 10 allowlisted phones, group chats simulated. Production will be Business. Resend and Supabase have not been exercised yet. `docs/known-issues.md` lists what to verify; `docs/roadmap.md` has the order.
+As of 2026-10-19: the agent passes the eval set (47 of 47 cases) on `claude-haiku-5-5` against the real API. Messaging moved from Linq to Photon (see `docs/photon.md` and `docs/decisions/0007-photon-for-imessage.md`). Photon is written from its docs and not yet run against the account. Testing is on Photon's free plan: 10 allowlisted phones, group chats simulated. Production will be Business. Resend and Supabase have not been exercised yet. `docs/known-issues.md` lists what to verify; `docs/roadmap.md` has the order.
 
 Photon delivers inbound texts over the SDK stream consumed in `src/main.ts`, not webhooks. Every send names the line the person texts (`users.line_phone`); keep it that way, because with several lines the SDK otherwise sends from a random number.
 

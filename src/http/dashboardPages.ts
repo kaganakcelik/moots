@@ -59,8 +59,6 @@ export interface PageContext {
 
 const STEP_LABELS: Record<OnboardingStep, string> = {
   awaiting_name: 'needs name',
-  awaiting_email: 'needs email',
-  awaiting_verification: 'verifying email',
   awaiting_interests: 'needs interests',
   active: 'active',
 };

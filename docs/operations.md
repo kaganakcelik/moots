@@ -68,7 +68,7 @@ Open https://go.bemoots.com/admin in a browser. It asks for a username and passw
 | Page                | Shows                                                                                                  |
 | ------------------- | ------------------------------------------------------------------------------------------------------ |
 | `/admin`            | Headline numbers, where people are in signup, the latest texts                                         |
-| `/admin/users`      | Everyone, newest first, filterable by signup step (e.g. stuck verifying email)                         |
+| `/admin/users`      | Everyone, newest first, filterable by signup step (e.g. stuck at interests)                            |
 | `/admin/users/<id>` | One person: profile, what they asked during signup, their whole conversation, requests, invites, flags |
 | `/admin/requests`   | Open requests with who was invited and what each said, then ones that closed in the last two days      |
 | `/admin/messages`   | The latest 200 texts across everyone, newest first. Refreshes every 15 seconds.                        |

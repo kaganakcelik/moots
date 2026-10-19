@@ -1,9 +1,13 @@
 /**
- * Getting a user started: name, UT email verification, interests.
+ * Getting a user started: name, interests, and UT email verification.
  *
- * The flow is name -> email -> tap the emailed link -> interests -> one usage
- * example -> quiet. The AI runs the conversation; these functions hold the
- * rules and are the only things that change a user's onboarding step.
+ * The flow is name -> interests -> one usage example -> quiet. Email is not
+ * part of signup: it is asked for the first time someone files a request or
+ * says yes to an invite, because that is when another student relies on them
+ * being a student. What they tried is held (`users.held_action`) and carried
+ * out when they press the button in the email. The AI runs the conversation;
+ * these functions hold the rules and are the only things that change a
+ * user's onboarding step.
  *
  * Each returns a small result object rather than throwing for expected
  * outcomes (a non-UT address, a link that expired), because the AI reads the
@@ -11,13 +15,14 @@
  */
 import { createHash, randomBytes } from 'node:crypto';
 import type { ActivityId } from '../domain/activities.js';
-import type { User } from '../domain/types.js';
+import type { HeldAction, User } from '../domain/types.js';
 import { parseUtEmail } from '../domain/utEmail.js';
 import * as copy from './copy.js';
 import type { Deps } from './deps.js';
 import { screenForOthers } from './moderation.js';
 import { sendText } from './outbox.js';
-import { releaseSpotsOnOptOut } from './requests.js';
+import { activityPhrase } from '../domain/activities.js';
+import { createRequest, releaseSpotsOnOptOut, respondToInvite, whenText } from './requests.js';
 
 /** Only the hash of a link token is ever stored. */
 function hashToken(token: string): string {
@@ -98,7 +103,7 @@ export async function setName(deps: Deps, user: User, rawName: string): Promise<
   await deps.store.users.update(user.id, {
     firstName,
     ...(checked.changedAt ? { nameChangedAt: checked.changedAt } : {}),
-    ...(user.onboardingStep === 'awaiting_name' ? { onboardingStep: 'awaiting_email' } : {}),
+    ...(user.onboardingStep === 'awaiting_name' ? { onboardingStep: 'awaiting_interests' } : {}),
   });
   return { ok: true, firstName };
 }
@@ -147,10 +152,6 @@ export async function submitEmail(
     createdAt: now,
   });
   await deps.email.sendVerification(parsed.email, `${deps.publicBaseUrl}/verify/${token}`);
-
-  if (user.onboardingStep === 'awaiting_name' || user.onboardingStep === 'awaiting_email') {
-    await store.users.update(user.id, { onboardingStep: 'awaiting_verification' });
-  }
   return { ok: true, email: parsed.email };
 }
 
@@ -186,8 +187,9 @@ export type ConfirmResult =
 
 /**
  * Confirms a verification link (the button press) and, on first success,
- * texts the user the interests question so they never have to come back and
- * type anything.
+ * carries out whatever the user was waiting to do (file a request, join a
+ * game) and texts them how it went, so they never have to come back and type
+ * it again.
  */
 export async function confirmVerification(deps: Deps, token: string): Promise<ConfirmResult> {
   const { store } = deps;
@@ -211,22 +213,54 @@ export async function confirmVerification(deps: Deps, token: string): Promise<Co
   const verified = await store.users.update(user.id, {
     email: v.email,
     emailVerifiedAt: now,
-    onboardingStep: user.onboardingStep === 'active' ? 'active' : 'awaiting_interests',
+    heldAction: null,
   });
-
-  if (verified.onboardingStep === 'awaiting_interests') {
-    await sendText(deps, verified, copy.interestsQuestion(verified.firstName), {
-      kind: 'template',
-      level: 1,
-      idempotencyKey: `verified:${v.id}`,
-    });
-  }
+  const text = await carryOutHeldAction(deps, verified, user.heldAction);
+  await sendText(deps, verified, text, {
+    kind: 'template',
+    level: 0,
+    idempotencyKey: `verified:${v.id}`,
+  });
   return { ok: true, alreadyVerified: false };
 }
 
+/**
+ * Does what an unverified user was waiting to do, through the same use cases
+ * as always, so every rule is checked again: the time may have passed or the
+ * game filled while they verified. Returns the text that tells them how it went.
+ */
+async function carryOutHeldAction(
+  deps: Deps,
+  user: User,
+  held: HeldAction | null,
+): Promise<string> {
+  if (!held) return copy.VERIFIED;
+  if (held.kind === 'accept') {
+    const result = await respondToInvite(deps, user, held.requestId, true);
+    return result.ok ? copy.VERIFIED_JOINING : copy.VERIFIED_GAME_GONE;
+  }
+  const result = await createRequest(deps, user, {
+    activity: held.activity,
+    customActivity: held.customActivity,
+    spots: held.spots,
+    startsAt: new Date(held.startsAt),
+    location: held.location,
+    event: held.event,
+    note: held.note,
+  });
+  if (!result.ok) return copy.VERIFIED_REQUEST_FAILED;
+  const request = await deps.store.requests.findById(result.requestId);
+  if (!request || result.status === 'unfilled') return copy.VERIFIED_NOBODY_AROUND;
+  return copy.verifiedAskingAround(
+    activityPhrase(request.activity, request.event, request.customActivity),
+    request.location,
+    whenText(deps, request),
+    result.invitesHeldUntil,
+  );
+}
+
 export type SetInterestsResult =
-  | { ok: true; onboardingJustCompleted: boolean }
-  | { ok: false; reason: 'not_verified' | 'nothing_given' };
+  { ok: true; onboardingJustCompleted: boolean } | { ok: false; reason: 'nothing_given' };
 
 /** Replaces the user's interests. Completing this for the first time ends onboarding. */
 export async function setInterests(
@@ -234,8 +268,6 @@ export async function setInterests(
   user: User,
   interests: { activities: ActivityId[]; other: string[] },
 ): Promise<SetInterestsResult> {
-  if (!user.emailVerifiedAt) return { ok: false, reason: 'not_verified' };
-
   const other = interests.other.map((o) => o.trim().toLowerCase().slice(0, 60)).filter(Boolean);
   if (interests.activities.length === 0 && other.length === 0) {
     return { ok: false, reason: 'nothing_given' };

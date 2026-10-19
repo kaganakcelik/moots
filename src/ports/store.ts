@@ -47,6 +47,7 @@ export interface UserStore {
         | 'pendingRequest'
         | 'pendingRequestAt'
         | 'nameChangedAt'
+        | 'heldAction'
       >
     >,
   ): Promise<User>;

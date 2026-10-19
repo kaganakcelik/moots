@@ -27,36 +27,12 @@ describe('onboarding', () => {
     expect(user).toMatchObject({ phone: PHONE, firstName: null, onboardingStep: 'awaiting_name' });
   });
 
-  it('walks name -> email -> link -> interests -> active', async () => {
+  it('walks name -> interests -> active, with no email asked', async () => {
     expect(await setName(app.deps, user, 'kagan akcelik')).toEqual({
       ok: true,
       firstName: 'Kagan',
     });
-    expect((await reload()).onboardingStep).toBe('awaiting_email');
-
-    expect(await submitEmail(app.deps, user, 'its ka123@my.utexas.edu')).toEqual({
-      ok: true,
-      email: 'ka123@my.utexas.edu',
-    });
-    expect((await reload()).onboardingStep).toBe('awaiting_verification');
-    // The address is not on the profile until the link is confirmed.
-    expect(user.email).toBeNull();
-
-    const token = app.email.lastTokenFor('ka123@my.utexas.edu')!;
-    expect(app.email.sent[0]!.link).toBe(`https://go.test/verify/${token}`);
-
-    expect(await confirmVerification(app.deps, token)).toEqual({
-      ok: true,
-      alreadyVerified: false,
-    });
-    await reload();
-    expect(user).toMatchObject({
-      email: 'ka123@my.utexas.edu',
-      onboardingStep: 'awaiting_interests',
-    });
-    expect(user.emailVerifiedAt).not.toBeNull();
-    // Confirming texts the interests question without the user asking.
-    expect(app.messaging.lastTextTo(PHONE)).toContain('what are you down for?');
+    expect((await reload()).onboardingStep).toBe('awaiting_interests');
 
     expect(
       await setInterests(app.deps, user, {
@@ -64,11 +40,34 @@ describe('onboarding', () => {
         other: ['Knitting'],
       }),
     ).toEqual({ ok: true, onboardingJustCompleted: true });
-    expect((await reload()).onboardingStep).toBe('active');
+    expect(await reload()).toMatchObject({ onboardingStep: 'active', emailVerifiedAt: null });
     expect(await app.deps.store.users.getInterests(user.id)).toEqual({
       activities: expect.arrayContaining(['basketball', 'running']) as unknown,
       other: ['knitting'],
     });
+  });
+
+  it('verifies an email given at any point, without changing the step', async () => {
+    await setName(app.deps, user, 'kagan');
+    expect(await submitEmail(app.deps, await reload(), 'its ka123@my.utexas.edu')).toEqual({
+      ok: true,
+      email: 'ka123@my.utexas.edu',
+    });
+    // The address is not on the profile until the link is confirmed.
+    expect((await reload()).email).toBeNull();
+
+    const token = app.email.lastTokenFor('ka123@my.utexas.edu')!;
+    expect(app.email.sent[0]!.link).toBe(`https://go.test/verify/${token}`);
+    expect(await confirmVerification(app.deps, token)).toEqual({
+      ok: true,
+      alreadyVerified: false,
+    });
+    expect(await reload()).toMatchObject({
+      email: 'ka123@my.utexas.edu',
+      onboardingStep: 'awaiting_interests',
+    });
+    expect(user.emailVerifiedAt).not.toBeNull();
+    expect(app.messaging.lastTextTo(PHONE)).toBe("verified, you're all set.");
   });
 
   it('refuses a non-UT address and sends nothing', async () => {
@@ -148,13 +147,6 @@ describe('onboarding', () => {
     expect(await submitEmail(app.deps, other, 'jane@utexas.edu')).toEqual({
       ok: false,
       reason: 'email_taken',
-    });
-  });
-
-  it('will not save interests before the email is verified', async () => {
-    expect(await setInterests(app.deps, user, { activities: ['basketball'], other: [] })).toEqual({
-      ok: false,
-      reason: 'not_verified',
     });
   });
 });

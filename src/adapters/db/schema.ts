@@ -23,6 +23,7 @@ import {
 import type { ActivityId, RequestActivity } from '../../domain/activities.js';
 import type {
   FollowUpLevel,
+  HeldAction,
   InviteStatus,
   MessageDirection,
   MessageKind,
@@ -55,6 +56,9 @@ export const users = pgTable('users', {
   pendingRequest: text('pending_request'),
   pendingRequestAt: instant('pending_request_at'),
   nameChangedAt: instant('name_changed_at'),
+  // What an unverified user tried to do (file a request, say yes), carried out
+  // when they verify. See HeldAction.
+  heldAction: jsonb('held_action').$type<HeldAction>(),
   createdAt: instant('created_at').notNull(),
 });
 
