@@ -85,6 +85,19 @@ curl -H "Authorization: Bearer $ADMIN_TOKEN" https://go.bemoots.com/admin/metric
 curl -H "Authorization: Bearer $ADMIN_TOKEN" https://go.bemoots.com/admin/flags
 ```
 
+### Restricting a user
+
+On a user's dashboard page, pick 1 day, 7 days, 30 days or "until lifted", add a reason only the team sees, and press **Restrict**. Press **Lift restriction** to end it early. From a terminal:
+
+```
+curl -X POST https://go.bemoots.com/admin/users/<user id>/restrict \
+  -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
+  -d '{"days":7,"reason":"trolling"}'        # or "days":"indefinite"
+curl -X POST https://go.bemoots.com/admin/users/<user id>/unrestrict -H "Authorization: Bearer $ADMIN_TOKEN"
+```
+
+Restricting calls off their upcoming games (whoever joined is told) and closes their open invites. Their texts get "your moots account is paused right now." once, then nothing, with no AI. It ends by itself at the end time. See [decision 0012](decisions/0012-team-only-restrictions.md).
+
 ### Texting one user by hand
 
 For checking on someone, like a person stuck at signup. It goes through `sendText`, so it is sent from their line, saved in their history (kind `admin`, so the AI sees it if they reply), never nudged, and never sent to someone who opted out. It only texts an existing user, one at a time, up to 500 characters.

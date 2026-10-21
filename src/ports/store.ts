@@ -48,6 +48,9 @@ export interface UserStore {
         | 'pendingRequestAt'
         | 'nameChangedAt'
         | 'heldAction'
+        | 'restrictedUntil'
+        | 'restrictedAt'
+        | 'restrictedReason'
       >
     >,
   ): Promise<User>;
@@ -206,11 +209,11 @@ export interface InviteStore {
   find(requestId: string, userId: string): Promise<Invite | null>;
   /**
    * People who could still be invited to this request: onboarded, not opted
-   * out, not the requester, not already invited. Each is marked by whether
-   * they listed the request's activity.
+   * out, not restricted by the team at `now`, not the requester, not already
+   * invited. Each is marked by whether they listed the request's activity.
    * `since` is the start of the rolling window used to count recent invites.
    */
-  findCandidates(requestId: string, since: Date): Promise<Candidate[]>;
+  findCandidates(requestId: string, since: Date, now: Date): Promise<Candidate[]>;
   /**
    * Awards a spot if one is left. Runs in one transaction with the request row
    * locked, so two people saying yes at once cannot both take the last spot.

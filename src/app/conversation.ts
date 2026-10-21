@@ -5,6 +5,7 @@
  * the `inbound` job, one at a time per phone number, so two quick texts from
  * the same person are always handled in order.
  */
+import { isRestricted } from '../domain/restriction.js';
 import type { User } from '../domain/types.js';
 import type { AgentReply, AgentTrigger } from '../ports/services.js';
 import { buildTurn } from './agentContext.js';
@@ -106,6 +107,18 @@ async function reactsToInvite(
   );
 }
 
+/** How many recent texts to search for the "paused" reply. */
+const RESTRICTED_LOOKBACK = 50;
+
+/** True if this restriction's "paused" reply has already been sent. */
+async function toldRestricted(deps: Deps, user: User): Promise<boolean> {
+  const since = user.restrictedAt?.getTime() ?? 0;
+  return (await deps.store.messages.recent(user.id, RESTRICTED_LOOKBACK)).some(
+    (m) =>
+      m.direction === 'outbound' && m.body === copy.RESTRICTED && m.createdAt.getTime() >= since,
+  );
+}
+
 /**
  * Whether this user has passed the per-person text limit, counting the text
  * just saved. `just_over` is the first text past a limit, which gets the one
@@ -169,6 +182,17 @@ export async function handleInbound(deps: Deps, event: InboundPayload): Promise<
     return;
   }
 
+  // Someone the team restricted gets one vague reply, then silence, and no AI.
+  if (isRestricted(user, now)) {
+    if (user.optedOutAt === null && !(await toldRestricted(deps, user))) {
+      await sendText(deps, user, copy.RESTRICTED, {
+        kind: 'template',
+        idempotencyKey: `restricted:${event.eventId}`,
+      });
+    }
+    return;
+  }
+
   // Every text past here is a paid AI call, so a flood is cut off. The text is
   // still saved above, so STOP and the history work as usual.
   const limit = await overTextLimit(deps, user);
@@ -223,7 +247,7 @@ export async function handleNudge(deps: Deps, messageId: string): Promise<void> 
   const message = await store.messages.findById(messageId);
   if (!message) return;
   const user = await store.users.findById(message.userId);
-  if (!user || user.optedOutAt) return;
+  if (!user || user.optedOutAt || isRestricted(user, deps.clock.now())) return;
 
   // Nudge jobs are cancelled when the user replies or moots says something
   // newer, but this check makes the rule hold even if a cancel was missed.

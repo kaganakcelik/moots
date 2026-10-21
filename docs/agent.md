@@ -62,6 +62,7 @@ Every tool returns a small result object (`{ ok: true, ... }` or `{ ok: false, r
 - **Text anyone else.** There is no such tool. Invites are sent by code from a template.
 - **Verify an email.** Only the button on the verification page does that.
 - **Choose who is invited or who gets a spot.**
+- **Restrict anyone.** Only the team can, through the admin endpoints. A restricted user's texts never reach the AI.
 - **Bypass a rule.** Tool input is validated against a schema, then checked again by the use case. An invented tool name returns `unknown_tool`.
 
 These limits are the defence against prompt injection. A user can type anything, including instructions aimed at the model. The worst a successful injection can do is act as that one user through the tools above.

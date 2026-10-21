@@ -59,6 +59,11 @@ export const users = pgTable('users', {
   // What an unverified user tried to do (file a request, say yes), carried out
   // when they verify. See HeldAction.
   heldAction: jsonb('held_action').$type<HeldAction>(),
+  // Set only by the team (admin endpoints), never by the AI or the user. While
+  // in the future, moots ignores their texts and never invites them.
+  restrictedUntil: instant('restricted_until'),
+  restrictedAt: instant('restricted_at'),
+  restrictedReason: text('restricted_reason'),
   createdAt: instant('created_at').notNull(),
 });
 

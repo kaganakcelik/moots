@@ -172,6 +172,12 @@ export const OPTED_BACK_IN = 'welcome back.';
 /** Sent once when someone passes the per-person text limit; after it, silence until it resets. */
 export const SLOW_DOWN = "slow down a sec, that's a lot of texts. try me again in a bit.";
 
+/**
+ * Sent once when a restricted user texts; after it, silence until it ends.
+ * Deliberately vague: no end date to plan around and no reason to argue with.
+ */
+export const RESTRICTED = 'your moots account is paused right now.';
+
 /** Sent when the AI or one of its tools fails, so the user is never left with silence. */
 export const SOMETHING_BROKE = 'my bad, something broke on my end. try that again in a sec?';
 

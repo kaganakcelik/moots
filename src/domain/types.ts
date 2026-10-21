@@ -64,6 +64,10 @@ export interface User {
   /** When a signed-up user last changed their name, for the change limit. */
   nameChangedAt: Date | null;
   heldAction: HeldAction | null;
+  /** Set only by the team. While in the future, their texts are ignored and they are never invited. */
+  restrictedUntil: Date | null;
+  restrictedAt: Date | null;
+  restrictedReason: string | null;
   createdAt: Date;
 }
 

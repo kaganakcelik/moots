@@ -11,6 +11,7 @@
 import type { FlagGroup, Overview, UserDetail } from '../app/dashboard.js';
 import { ONBOARDING_STEPS } from '../app/dashboard.js';
 import { activityPhrase } from '../domain/activities.js';
+import { isRestricted } from '../domain/restriction.js';
 import type { Message, MeetupRequest, OnboardingStep } from '../domain/types.js';
 import type { AdminMessageRow, AdminRequestRow, AdminUserRow } from '../ports/store.js';
 
@@ -91,6 +92,35 @@ const userLink = (id: string, name: string | null, phone?: string) =>
 
 const badge = (text: string, tone: string) => html`<span class="badge ${tone}">${text}</span>`;
 
+/** "restricted" when the team has paused this user right now. */
+function restrictedBadge(user: { restrictedUntil: Date | null }, ctx: PageContext): Safe | '' {
+  return isRestricted(user, ctx.now) ? html` ${badge('restricted', 'bad')}` : '';
+}
+
+/** Lift the restriction, or set one; only the team ever sees this. */
+function restrictionPanel(u: UserDetail['user'], ctx: PageContext): Safe {
+  if (isRestricted(u, ctx.now)) {
+    const until =
+      u.restrictedUntil!.getUTCFullYear() - ctx.now.getUTCFullYear() > 50
+        ? 'until lifted'
+        : `until ${when(u.restrictedUntil, ctx)}`;
+    return html`<form class="panel restrict" method="post" action="/admin/users/${u.id}/unrestrict">
+      <span>Restricted ${until}${u.restrictedReason ? ` · ${u.restrictedReason}` : ''}</span>
+      <button>Lift restriction</button>
+    </form>`;
+  }
+  return html`<form class="panel restrict" method="post" action="/admin/users/${u.id}/restrict">
+    <select name="days" aria-label="How long">
+      <option value="1">1 day</option>
+      <option value="7">7 days</option>
+      <option value="30">30 days</option>
+      <option value="indefinite">until lifted</option>
+    </select>
+    <input name="reason" maxlength="200" placeholder="reason (only the team sees this)" />
+    <button class="danger">Restrict</button>
+  </form>`;
+}
+
 function stepBadge(step: OnboardingStep): Safe {
   return badge(STEP_LABELS[step], step === 'active' ? 'good' : 'warn');
 }
@@ -170,6 +200,12 @@ td.nowrap, .nowrap { white-space: nowrap; }
 .facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; padding: 14px 16px; }
 .facts dt { color: var(--muted); }
 .facts dd { margin: 0; overflow-wrap: anywhere; }
+.restrict { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 16px; }
+.restrict select, .restrict input, .restrict button { font: inherit; color: var(--text);
+  background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
+.restrict input { flex: 1; min-width: 160px; }
+.restrict button { cursor: pointer; }
+.restrict button.danger { border-color: var(--bad); color: var(--bad); }
 .chat { display: flex; flex-direction: column; gap: 6px; padding: 16px; }
 .msg { max-width: min(78%, 560px); }
 .msg.in { align-self: flex-start; }
@@ -335,7 +371,7 @@ export function usersPage(
                   (r) =>
                     html`<tr>
                       <td class="nowrap">
-                        ${userLink(r.user.id, r.user.firstName)}${r.user.optedOutAt ? html` ${badge('opted out', 'bad')}` : ''}
+                        ${userLink(r.user.id, r.user.firstName)}${r.user.optedOutAt ? html` ${badge('opted out', 'bad')}` : ''}${restrictedBadge(r.user, ctx)}
                       </td>
                       <td class="nowrap">${r.user.phone}</td>
                       <td>${stepBadge(r.user.onboardingStep)}</td>
@@ -443,9 +479,10 @@ export function userPage(d: UserDetail, ctx: PageContext): string {
     'users',
     html`<h1>
         ${u.firstName ?? 'No name yet'}
-        ${stepBadge(u.onboardingStep)}${u.optedOutAt ? html` ${badge('opted out', 'bad')}` : ''}
+        ${stepBadge(u.onboardingStep)}${u.optedOutAt ? html` ${badge('opted out', 'bad')}` : ''}${restrictedBadge(u, ctx)}
       </h1>
       <p class="sub">${u.phone} · joined ${when(u.createdAt, ctx)}</p>
+      ${restrictionPanel(u, ctx)}
       <dl class="panel facts">
         ${fact('Email', u.email ?? (u.emailVerifiedAt ? null : 'not verified'))}
         ${fact('Interests', interests.length ? interests.join(', ') : null)}

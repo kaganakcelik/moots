@@ -92,6 +92,13 @@
       "when": 1792439304376,
       "tag": "0012_verify_at_first_commitment",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1792565713530,
+      "tag": "0013_user_restrictions",
+      "breakpoints": true
     }
   ]
 }

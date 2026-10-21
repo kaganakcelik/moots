@@ -372,7 +372,7 @@ function inviteStore(db: Db): InviteStore {
           .where(and(eq(invites.requestId, requestId), eq(invites.userId, userId))),
       ),
 
-    async findCandidates(requestId, since) {
+    async findCandidates(requestId, since, now) {
       const request = first(await db.select().from(requests).where(eq(requests.id, requestId)));
       if (!request) return [];
 
@@ -389,6 +389,7 @@ function inviteStore(db: Db): InviteStore {
           and(
             eq(users.onboardingStep, 'active'),
             isNull(users.optedOutAt),
+            or(isNull(users.restrictedUntil), lte(users.restrictedUntil, now)),
             ne(users.id, request.requesterId),
           ),
         );

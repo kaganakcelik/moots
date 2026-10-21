@@ -74,6 +74,9 @@ export const DEFAULT_SETTINGS = {
    */
   nameChangeCooldownMs: 7 * 24 * HOUR,
 
+  /** Longest timed restriction the team can set; longer means "until lifted". */
+  maxRestrictionDays: 365,
+
   /** Lifetime of an emailed verification link. */
   verificationTtlMs: 1 * HOUR,
   /** Most verification emails one user can trigger per hour. */

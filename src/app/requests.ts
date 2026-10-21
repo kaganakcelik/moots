@@ -14,6 +14,7 @@
 import { activityPhrase, takesEvent, type RequestActivity } from '../domain/activities.js';
 import { requestExpiry, selectWave } from '../domain/matching.js';
 import { cleanRequestText } from '../domain/requestText.js';
+import { isRestricted } from '../domain/restriction.js';
 import { deferPastQuietHours, describeWhen, isQuietTime, type QuietHours } from '../domain/time.js';
 import type { MeetupRequest, User } from '../domain/types.js';
 import * as copy from './copy.js';
@@ -91,6 +92,8 @@ export type CreateRequestResult =
       ok: false;
       reason:
         | 'onboarding_incomplete'
+        /** The team has restricted them. */
+        | 'restricted'
         | 'invalid_spots'
         | 'in_the_past'
         | 'too_far_ahead'
@@ -136,6 +139,8 @@ export async function createRequest(
   const now = deps.clock.now();
 
   if (user.onboardingStep !== 'active') return { ok: false, reason: 'onboarding_incomplete' };
+  // The AI never runs for a restricted user; this holds even if something else calls in.
+  if (isRestricted(user, now)) return { ok: false, reason: 'restricted' };
   if (!Number.isInteger(input.spots) || input.spots < 1 || input.spots > MAX_SPOTS) {
     return { ok: false, reason: 'invalid_spots' };
   }
@@ -266,6 +271,7 @@ export async function createRequest(
   const candidates = await store.invites.findCandidates(
     request.id,
     new Date(now.getTime() - DAY_MS),
+    now,
   );
   const askable = candidates.filter((c) => c.invitesLast24h < settings.maxInvitesPerDay);
   const eligible = askable.length;
@@ -326,6 +332,7 @@ export async function sendWave(deps: Deps, requestId: string, wave: number): Pro
   const candidates = await store.invites.findCandidates(
     requestId,
     new Date(now.getTime() - DAY_MS),
+    now,
   );
   const picked = selectWave(candidates, {
     waveSize: settings.waveSize,

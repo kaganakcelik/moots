@@ -35,7 +35,7 @@ A user renamed himself "Negus" after signup, and both layers passed it: it is a 
 
 - **A broad profanity filter.** It blocks real places and names.
 - **The chat AI judging its own requests.** A separate, narrow check cannot be talked around by the conversation.
-- **Banning or pausing repeat offenders.** Not yet; flags let the team see who is trying.
+- **Banning or pausing repeat offenders.** Not yet; flags let the team see who is trying. (Since [0012](0012-team-only-restrictions.md) the team can restrict someone by hand.)
 - **Allowing private homes.** Strangers are being matched, so it is public and shared places only, at least at launch.
 
 ## Cost
