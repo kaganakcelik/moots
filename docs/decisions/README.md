@@ -18,3 +18,4 @@ Add a new numbered file when you make a decision of that kind. Do not edit an ol
 | [0010](0010-content-checks-and-off-list-activities.md)      | Check what users type before others see it; allow off-list activities |
 | [0011](0011-verify-email-at-first-commitment.md)            | Verify the UT email at the first request or yes, not at signup        |
 | [0012](0012-team-only-restrictions.md)                      | The team can restrict a user; nothing else can                        |
+| [0013](0013-interest-categories-by-poll.md)                 | Interests are four broad categories, picked in an iMessage poll       |

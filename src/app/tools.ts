@@ -7,6 +7,7 @@
  * trusts the AI: a wrong or malicious input gets an error result, never an
  * unchecked write.
  */
+import { categoryOf, INTEREST_CATEGORIES } from '../domain/activities.js';
 import { USAGE_EXAMPLE } from './copy.js';
 import type { Deps } from './deps.js';
 import * as onboarding from './onboarding.js';
@@ -57,7 +58,7 @@ const handlers: Handlers = {
   async create_request(deps, user, input) {
     const startsAt = new Date(input.starts_at);
     if (Number.isNaN(startsAt.getTime())) return { ok: false, reason: 'invalid_starts_at' };
-    return requests.createRequest(deps, user, {
+    const result = await requests.createRequest(deps, user, {
       activity: input.activity,
       customActivity: input.custom_activity ?? null,
       spots: input.people_needed,
@@ -66,6 +67,16 @@ const handlers: Handlers = {
       event: input.event ?? null,
       note: input.note ?? null,
     });
+    // The model skipped this in about half of runs when left to infer it from
+    // the counts, so the result says it outright.
+    if (result.ok && result.interestedPeople === 0 && result.eligiblePeople > 0) {
+      const category = INTEREST_CATEGORIES[categoryOf(input.activity)].label;
+      return {
+        ...result,
+        instruction: `Nobody on moots has picked ${category} yet, so moots is asking people whether they would be down to try it. Say that in your reply, e.g. "nobody's picked ${category} yet, so i'm asking people who might be down".`,
+      };
+    }
+    return result;
   },
 
   cancel_request: (deps, user, input) => requests.cancelRequest(deps, user, input.request_id),

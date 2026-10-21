@@ -36,13 +36,14 @@ describe('onboarding', () => {
 
     expect(
       await setInterests(app.deps, user, {
-        activities: ['basketball', 'running'],
+        categories: ['sports', 'hanging_out'],
         other: ['Knitting'],
       }),
     ).toEqual({ ok: true, onboardingJustCompleted: true });
     expect(await reload()).toMatchObject({ onboardingStep: 'active', emailVerifiedAt: null });
     expect(await app.deps.store.users.getInterests(user.id)).toEqual({
-      activities: expect.arrayContaining(['basketball', 'running']) as unknown,
+      // Typed extras bring the other category with them.
+      categories: expect.arrayContaining(['sports', 'hanging_out', 'other']) as unknown,
       other: ['knitting'],
     });
   });

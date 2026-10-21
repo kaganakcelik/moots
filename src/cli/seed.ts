@@ -9,7 +9,7 @@ import type { FakeEmail } from '../adapters/fakes/index.js';
 import type { Deps } from '../app/deps.js';
 import { conversationLock, JOB_KINDS } from '../app/jobs.js';
 import { confirmVerification, setInterests, submitEmail } from '../app/onboarding.js';
-import type { ActivityId } from '../domain/activities.js';
+import { type ActivityId, categoryOf } from '../domain/activities.js';
 import type { User } from '../domain/types.js';
 
 export interface SeedUser {
@@ -46,7 +46,10 @@ export async function seedOnboardedUser(
   if (!token) throw new Error('seed verification link was not sent');
   await confirmVerification(deps, token);
 
-  await setInterests(deps, await reload(user.id), { activities: seed.activities, other: [] });
+  await setInterests(deps, await reload(user.id), {
+    categories: seed.activities.map(categoryOf),
+    other: [],
+  });
   // Nothing a seeded user is sent should leave a nudge waiting.
   await store.jobs.cancel(JOB_KINDS.nudge, conversationLock(seed.phone), clock.now());
   return reload(user.id);

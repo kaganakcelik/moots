@@ -102,7 +102,8 @@ export async function buildState(deps: Deps, user: User): Promise<Record<string,
       email_awaiting_verification: user.emailVerifiedAt
         ? null
         : (pendingVerification?.email ?? null),
-      interests: interests.activities,
+      // Broad categories they picked: sports, hanging_out, studying, other.
+      interests: interests.categories,
       other_interests: interests.other,
       skill_level: user.skillLevel,
       home_area: user.homeArea,

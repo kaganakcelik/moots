@@ -8,6 +8,7 @@ const PHONE = '+15125550100';
 const LINE = '+15125559999';
 
 const inbound = (eventId: string, text: string, line: string | null = LINE): InboundPayload => ({
+  pollVote: null,
   phone: PHONE,
   text,
   isGroup: false,
@@ -115,6 +116,7 @@ describe('tapbacks', () => {
     isGroup: false,
     eventId,
     line: null,
+    pollVote: null,
     reaction: { targetId: null, targetText },
   });
 

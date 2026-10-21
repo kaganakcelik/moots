@@ -51,6 +51,8 @@ export interface UserStore {
         | 'restrictedUntil'
         | 'restrictedAt'
         | 'restrictedReason'
+        | 'interestsPollId'
+        | 'pollChoices'
       >
     >,
   ): Promise<User>;

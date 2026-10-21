@@ -159,7 +159,7 @@ describe('what other students can be sent', () => {
     it('asks people whose typed interests fit first, then everyone else', async () => {
       const guitarist = await app.onboardedUser('Gus', ['gym']);
       await app.deps.store.users.setInterests(guitarist.id, {
-        activities: ['gym'],
+        categories: ['sports'],
         other: ['guitar'],
       });
       const runner = await app.onboardedUser('Rae', ['running']);

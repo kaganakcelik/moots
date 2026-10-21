@@ -54,6 +54,8 @@ export class FakeMessaging implements Messaging {
   readonly texts: RecordedText[] = [];
   readonly groups: RecordedGroup[] = [];
   readonly groupMessages: RecordedGroupMessage[] = [];
+  /** Polls sent, with the id their votes will name. */
+  readonly polls: { to: string; title: string; options: string[]; id: string }[] = [];
   /** Typing indicator changes, in order: who, and whether it was turned on. */
   readonly typing: { to: string; typing: boolean }[] = [];
   /** Called for every text, group, add and group message, e.g. to print it in the simulator. */
@@ -74,6 +76,27 @@ export class FakeMessaging implements Messaging {
       this.onSend?.(text);
     }
     return Promise.resolve({ providerMessageId: randomUUID() });
+  }
+
+  sendPoll(
+    to: string,
+    title: string,
+    options: string[],
+    idempotencyKey: string,
+  ): Promise<SentMessage> {
+    const id = randomUUID();
+    if (!this.seenKeys.has(idempotencyKey)) {
+      this.seenKeys.add(idempotencyKey);
+      this.polls.push({ to, title, options, id });
+      // The simulator prints sends; a poll shows there as a line of text.
+      this.onSend?.({ to, body: `(poll) ${title}: ${options.join(' / ')}`, line: null });
+    }
+    return Promise.resolve({ providerMessageId: id });
+  }
+
+  /** The newest poll sent to `to`. */
+  lastPollTo(to: string) {
+    return this.polls.filter((p) => p.to === to).at(-1);
   }
 
   createGroupChat(

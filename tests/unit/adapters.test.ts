@@ -193,6 +193,7 @@ describe('PhotonMessaging', () => {
         calls.push({ op: 'direct', to, body, line });
         return Promise.resolve(`msg-${calls.length}`);
       },
+      sendPoll: () => Promise.resolve('poll-1'),
       createGroup: (to, body, line) => {
         calls.push({ op: 'group', to, body, line });
         return Promise.resolve('any;+;group-1');
@@ -323,7 +324,27 @@ describe('parsePhotonInbound', () => {
       eventId: 'spc-msg-1',
       line: '+15125559999',
       reaction: null,
+      pollVote: null,
     });
+  });
+
+  it('reads a tap on a poll as a vote, named by the poll', () => {
+    const tap = (selected: boolean) =>
+      parsePhotonInbound(
+        dm,
+        message({
+          type: 'poll_option',
+          option: { title: 'hanging out' },
+          selected,
+          pollMessageGuid: 'POLL-1',
+        }),
+      );
+    expect(tap(true)).toMatchObject({
+      text: '(tapped "hanging out" in the poll)',
+      pollVote: { pollId: 'POLL-1', option: 'hanging out', selected: true },
+      reaction: null,
+    });
+    expect(tap(false)?.pollVote?.selected).toBe(false);
   });
 
   it('marks group messages, and keeps no line for the shared pool', () => {

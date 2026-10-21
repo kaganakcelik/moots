@@ -20,7 +20,7 @@ import {
   unique,
   uuid,
 } from 'drizzle-orm/pg-core';
-import type { ActivityId, RequestActivity } from '../../domain/activities.js';
+import type { InterestCategory, RequestActivity } from '../../domain/activities.js';
 import type {
   FollowUpLevel,
   HeldAction,
@@ -64,6 +64,10 @@ export const users = pgTable('users', {
   restrictedUntil: instant('restricted_until'),
   restrictedAt: instant('restricted_at'),
   restrictedReason: text('restricted_reason'),
+  // The signup interests poll: its message id (taps name it) and what is
+  // tapped right now. Taps arrive one by one and are settled after a pause.
+  interestsPollId: text('interests_poll_id'),
+  pollChoices: jsonb('poll_choices').$type<InterestCategory[]>(),
   createdAt: instant('created_at').notNull(),
 });
 
@@ -73,12 +77,15 @@ export const userInterests = pgTable(
     userId: uuid('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    activity: text('activity').$type<ActivityId>().notNull(),
+    // A broad category (sports, hanging_out, studying, other). The column is
+    // still named "activity" from when interests were specific activities;
+    // migration 0014 turned every row into its category.
+    category: text('activity').$type<InterestCategory>().notNull(),
   },
   (t) => [
-    primaryKey({ columns: [t.userId, t.activity] }),
-    // Matching asks "who likes basketball", so the lookup is by activity.
-    index('user_interests_activity_idx').on(t.activity),
+    primaryKey({ columns: [t.userId, t.category] }),
+    // Matching asks "who is into sports", so the lookup is by category.
+    index('user_interests_activity_idx').on(t.category),
   ],
 );
 

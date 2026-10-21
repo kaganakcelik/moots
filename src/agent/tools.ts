@@ -10,9 +10,7 @@
  * file a request, and code decides who is invited and sends those texts.
  */
 import { z } from 'zod';
-import { ACTIVITY_IDS } from '../domain/activities.js';
-
-const activity = z.enum(ACTIVITY_IDS);
+import { ACTIVITY_IDS, INTEREST_CATEGORY_IDS } from '../domain/activities.js';
 
 export const TOOLS = {
   set_name: {
@@ -32,10 +30,14 @@ export const TOOLS = {
   },
   set_interests: {
     description:
-      'Save what the user is into. This replaces their whole list, so when adding to existing interests include the old ones too. Map what they said onto `activities` only when they clearly meant that activity ("i like to run" -> running; "hoops", "bball" -> basketball). Put anything that fits no listed activity into `other`, in their words. If they were too vague to map ("sports"), do not guess; ask which ones.',
+      'Save what the user is into, as broad categories. This replaces their whole list, so when adding include the ones they already have. sports: any sport, the gym, running, hiking ("hoops", "i lift"). hanging_out: food, coffee, board games, chess, video games, poker, watching games, live music, just chilling. studying: studying together. For "idk", "anything" or "everything", pick sports, hanging_out and studying. Never ask them to be more specific. Put anything that fits none of these into `other`, in their words ("knitting"); that also saves the other category.',
     input: z.object({
-      activities: z.array(activity).describe('Activities from the fixed list.'),
-      other: z.array(z.string()).describe('Things they named that are not on the list.'),
+      categories: z
+        .array(z.enum(INTEREST_CATEGORY_IDS))
+        .describe('Broad categories they are into.'),
+      other: z
+        .array(z.string())
+        .describe('Things they named that fit no category, in their words.'),
     }),
   },
   save_request_for_later: {

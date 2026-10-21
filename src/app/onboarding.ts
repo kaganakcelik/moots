@@ -14,7 +14,7 @@
  * result and explains it to the user in its own words.
  */
 import { createHash, randomBytes } from 'node:crypto';
-import type { ActivityId } from '../domain/activities.js';
+import type { InterestCategory } from '../domain/activities.js';
 import type { HeldAction, User } from '../domain/types.js';
 import { parseUtEmail } from '../domain/utEmail.js';
 import * as copy from './copy.js';
@@ -262,17 +262,23 @@ async function carryOutHeldAction(
 export type SetInterestsResult =
   { ok: true; onboardingJustCompleted: boolean } | { ok: false; reason: 'nothing_given' };
 
-/** Replaces the user's interests. Completing this for the first time ends onboarding. */
+/**
+ * Replaces the user's interests: broad categories, plus anything typed that
+ * fits none (kept as an "other" label). Completing this for the first time
+ * ends onboarding.
+ */
 export async function setInterests(
   deps: Deps,
   user: User,
-  interests: { activities: ActivityId[]; other: string[] },
+  interests: { categories: InterestCategory[]; other: string[] },
 ): Promise<SetInterestsResult> {
   const other = interests.other.map((o) => o.trim().toLowerCase().slice(0, 60)).filter(Boolean);
-  if (interests.activities.length === 0 && other.length === 0) {
-    return { ok: false, reason: 'nothing_given' };
-  }
-  await deps.store.users.setInterests(user.id, { activities: interests.activities, other });
+  // Typed extras are what "other" means, so they bring the category with them.
+  const categories = [
+    ...new Set([...interests.categories, ...(other.length ? (['other'] as const) : [])]),
+  ];
+  if (categories.length === 0) return { ok: false, reason: 'nothing_given' };
+  await deps.store.users.setInterests(user.id, { categories, other });
 
   const finishing = user.onboardingStep === 'awaiting_interests';
   if (finishing) await deps.store.users.update(user.id, { onboardingStep: 'active' });

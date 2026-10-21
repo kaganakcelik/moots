@@ -5,7 +5,7 @@
  * library, so the domain and application layers can be read and tested
  * without knowing how anything is stored.
  */
-import type { ActivityId, RequestActivity } from './activities.js';
+import type { InterestCategory, RequestActivity } from './activities.js';
 
 /**
  * Where a user is in the getting-started flow. `active` means onboarding is
@@ -68,12 +68,16 @@ export interface User {
   restrictedUntil: Date | null;
   restrictedAt: Date | null;
   restrictedReason: string | null;
+  /** The signup interests poll's message id; taps on any other poll are ignored. */
+  interestsPollId: string | null;
+  /** What is tapped in that poll right now, saved after a pause (`pollSettleMs`). */
+  pollChoices: InterestCategory[] | null;
   createdAt: Date;
 }
 
 export interface Interests {
-  /** Activities from the fixed list. */
-  activities: ActivityId[];
+  /** Broad categories: sports, hanging out, studying, other. */
+  categories: InterestCategory[];
   /** Things the user named that are not on the list, kept as typed. */
   other: string[];
 }

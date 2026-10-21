@@ -99,6 +99,13 @@
       "when": 1792565713530,
       "tag": "0013_user_restrictions",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1792610134994,
+      "tag": "0014_interest_categories_and_poll",
+      "breakpoints": true
     }
   ]
 }

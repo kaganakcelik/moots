@@ -30,6 +30,12 @@ export interface PhotonMessage {
 type PhotonContent =
   | { type: 'text'; text: string }
   | {
+      type: 'poll_option';
+      option: { title: string };
+      selected: boolean;
+      pollMessageGuid: string;
+    }
+  | {
       type: 'reaction';
       emoji: string;
       target?: { id?: string; content?: { type: string; text?: string } };
@@ -64,6 +70,17 @@ export function parsePhotonInbound(
     eventId: message.id,
     line: lineOf(space),
     reaction: reactionOf(message.content),
+    pollVote: pollVoteOf(message.content),
+  };
+}
+
+/** For a tap on a poll: which poll, which option, and whether it is now selected. */
+function pollVoteOf(content: PhotonContent): InboundPayload['pollVote'] {
+  if (content.type !== 'poll_option' || !('pollMessageGuid' in content)) return null;
+  return {
+    pollId: content.pollMessageGuid,
+    option: content.option.title,
+    selected: content.selected,
   };
 }
 
@@ -86,6 +103,10 @@ function textOf(content: PhotonContent): string | null {
     const preview =
       target?.type === 'text' && target.text ? target.text.slice(0, REACTION_PREVIEW_CHARS) : null;
     return preview ? `(reacted ${content.emoji} to "${preview}")` : `(reacted ${content.emoji})`;
+  }
+  if (content.type === 'poll_option' && 'pollMessageGuid' in content) {
+    // Kept in the history so the AI and the dashboard can see what they tapped.
+    return `(${content.selected ? 'tapped' : 'untapped'} "${content.option.title}" in the poll)`;
   }
   // Read receipts, typing, attachments, membership and rename events.
   return null;

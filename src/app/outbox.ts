@@ -4,7 +4,8 @@
  * Every outbound text goes through `sendText`, which is what guarantees the
  * three rules that apply to all of them: opted-out users are not texted, every
  * text is logged, and a text with a follow-up level above 0 gets a nudge
- * scheduled.
+ * scheduled. A poll is sent the same way (`options.poll`), so the same rules
+ * hold for it.
  */
 import { nudgeTime } from '../domain/followUp.js';
 import type { FollowUpLevel, Message, MessageKind, User } from '../domain/types.js';
@@ -24,6 +25,11 @@ export interface SendOptions {
   deadline?: Date | null;
   /** Send even to an opted-out user. Only for the opt-out confirmation itself. */
   force?: boolean;
+  /**
+   * Send an iMessage poll instead of a text. `body` is then only what is
+   * logged, so the history shows what was asked.
+   */
+  poll?: { title: string; options: string[] };
 }
 
 /** Sends a text, records it, and schedules its nudge. Returns null if suppressed. */
@@ -40,12 +46,15 @@ export async function sendText(
 
   const now = deps.clock.now();
   const level = options.level ?? 0;
-  const sent = await deps.messaging.sendText(
-    user.phone,
-    body,
-    options.idempotencyKey,
-    user.linePhone,
-  );
+  const sent = options.poll
+    ? await deps.messaging.sendPoll(
+        user.phone,
+        options.poll.title,
+        options.poll.options,
+        options.idempotencyKey,
+        user.linePhone,
+      )
+    : await deps.messaging.sendText(user.phone, body, options.idempotencyKey, user.linePhone);
   const message = await deps.store.messages.insert({
     userId: user.id,
     direction: 'outbound',

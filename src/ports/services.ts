@@ -28,6 +28,18 @@ export interface Messaging {
     line?: string | null,
   ): Promise<SentMessage>;
   /**
+   * Sends a native iMessage poll (people tap one or more options) in the
+   * one-to-one chat with `to`. Taps come back as inbound poll votes naming
+   * the poll by the returned `providerMessageId`.
+   */
+  sendPoll(
+    to: string,
+    title: string,
+    options: string[],
+    idempotencyKey: string,
+    line?: string | null,
+  ): Promise<SentMessage>;
+  /**
    * Starts a group chat containing our number and `to`, with `body` as the
    * opening message. `body` must be plain text: a link in the first message
    * hurts deliverability. Returns the provider's chat id.

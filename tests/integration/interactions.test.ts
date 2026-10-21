@@ -52,8 +52,8 @@ describe('feature interactions', () => {
   const status = async (requestId: string) =>
     (await app.deps.store.requests.findById(requestId))!.status;
 
-  it('puts someone who said yes to trying it into the group, with the activity added', async () => {
-    const runner = await app.onboardedUser('Runner', ['running']);
+  it('puts someone who said yes to trying it into the group, with the category added', async () => {
+    const runner = await app.onboardedUser('Runner', ['food']);
     const requestId = await ask(kagan, { activity: 'pickleball', location: 'whitaker' });
     expect(app.messaging.lastTextTo(runner.phone)).toContain('would you be down to try it?');
 
@@ -62,7 +62,7 @@ describe('feature interactions', () => {
       groupChat: 'creating',
     });
     expect(chat().to).toEqual([kagan.phone, runner.phone]);
-    expect((await app.deps.store.users.getInterests(runner.id)).activities).toContain('pickleball');
+    expect((await app.deps.store.users.getInterests(runner.id)).categories).toContain('sports');
   });
 
   it('writes the game name into the intro, join lines and check-in', async () => {
@@ -211,14 +211,14 @@ describe('feature interactions', () => {
 
   it('a yes to trying it on a full game still adds the interest, but no spot', async () => {
     const [sam] = await Promise.all([app.onboardedUser('Sam', ['pickleball'])]);
-    const runner = await app.onboardedUser('Runner', ['running']);
+    const runner = await app.onboardedUser('Runner', ['food']);
     const requestId = await ask(kagan, { activity: 'pickleball', spots: 1, location: 'whitaker' });
     // Wave 1 is Sam alone; wave 2 asks Runner whether they would try it.
     await app.advance(10 * MINUTE);
     await yes(sam, requestId);
 
     expect(await respondToInvite(app.deps, runner, requestId, true)).toMatchObject({ ok: false });
-    expect((await app.deps.store.users.getInterests(runner.id)).activities).toContain('pickleball');
+    expect((await app.deps.store.users.getInterests(runner.id)).categories).toContain('sports');
     expect(chat().to).toEqual([kagan.phone, sam.phone]);
   });
 
@@ -245,6 +245,7 @@ describe('feature interactions', () => {
         sent.push({ to, body });
         return Promise.resolve(null);
       },
+      sendPoll: () => Promise.resolve(null),
       createGroup: () => Promise.reject(new Error('shared lines cannot create groups')),
       addMember: () => Promise.reject(new Error('shared lines cannot add members')),
       sendToGroup: () => Promise.reject(new Error('shared lines cannot post in groups')),

@@ -22,6 +22,13 @@ import type { Messaging, SentMessage } from '../../ports/services.js';
 export interface PhotonTransport {
   /** Sends a text in the one-to-one chat with `to`. Returns the message id, if any. */
   sendDirect(to: string, body: string, line: string | null): Promise<string | null>;
+  /** Sends a poll in the one-to-one chat with `to`. Returns the poll's message id. */
+  sendPoll(
+    to: string,
+    title: string,
+    options: string[],
+    line: string | null,
+  ): Promise<string | null>;
   /** Creates a group chat with `to`, sends `body` into it, and returns the chat id. */
   createGroup(to: string[], body: string, line: string | null): Promise<string>;
   /** Shows or hides the typing indicator in the one-to-one chat with `to`. */
@@ -65,6 +72,22 @@ export class PhotonMessaging implements Messaging {
     if (previous && typeof previous !== 'string') return previous;
 
     const id = await this.options.transport.sendDirect(to, body, line);
+    const result = { providerMessageId: id };
+    this.remember(idempotencyKey, result);
+    return result;
+  }
+
+  async sendPoll(
+    to: string,
+    title: string,
+    options: string[],
+    idempotencyKey: string,
+    line: string | null = null,
+  ): Promise<SentMessage> {
+    const previous = this.sent.get(idempotencyKey);
+    if (previous && typeof previous !== 'string') return previous;
+
+    const id = await this.options.transport.sendPoll(to, title, options, line);
     const result = { providerMessageId: id };
     this.remember(idempotencyKey, result);
     return result;

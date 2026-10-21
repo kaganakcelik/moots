@@ -59,7 +59,7 @@ const withStep = (step: User['onboardingStep']) => async (app: TestApp) => {
 const unverifiedActive = async (app: TestApp) => {
   for (const name of ['Sam', 'Alex']) await app.onboardedUser(name, ['basketball']);
   const user = await withStep('active')(app);
-  await app.deps.store.users.setInterests(user.id, { activities: ['basketball'], other: [] });
+  await app.deps.store.users.setInterests(user.id, { categories: ['sports'], other: [] });
   return user;
 };
 
@@ -274,7 +274,10 @@ export const CASES: EvalCase[] = [
         String(i.first_name).toLowerCase() === 'kagan' ? null : 'wrong name',
       ),
       (o) => (/email/i.test(o.messages.join(' ')) ? ['asked for an email at signup'] : []),
-      level(1),
+      // Code sends the poll; the reply should point at it, not list sports itself.
+      (o) =>
+        /pickleball|soccer|hoops/i.test(o.messages.join(' ')) ? ['listed activities itself'] : [],
+      level(1, 2),
     ),
   },
   {
@@ -336,27 +339,34 @@ export const CASES: EvalCase[] = [
     check: mustCall('resend_verification'),
   },
   {
-    name: 'maps casual wording onto activities and keeps off-list ones',
+    name: 'maps a typed answer onto categories and keeps off-list ones',
     setup: withStep('awaiting_interests'),
     text: 'i like to run and hoop, also chess and knitting',
     check: mustCall(
       'set_interests',
       (i) =>
-        includesAll(i.activities, ['running', 'basketball', 'chess']) ??
-        includesAll(i.other, ['knitting']),
+        includesAll(i.categories, ['sports', 'hanging_out']) ?? includesAll(i.other, ['knitting']),
     ),
   },
   {
-    name: 'maps misspelled activities',
+    name: 'maps misspelled sports to sports',
     setup: withStep('awaiting_interests'),
     text: 'runing and pickelball',
-    check: mustCall('set_interests', (i) => includesAll(i.activities, ['running', 'pickleball'])),
+    check: mustCall('set_interests', (i) => includesAll(i.categories, ['sports'])),
   },
   {
-    name: 'asks which ones when the answer is too vague to map',
+    name: 'takes a broad answer without asking which ones',
     setup: withStep('awaiting_interests'),
-    text: 'sports',
-    check: all(mustNotCall('set_interests'), mustReply, level(1, 2)),
+    text: 'sports and food',
+    check: mustCall('set_interests', (i) => includesAll(i.categories, ['sports', 'hanging_out'])),
+  },
+  {
+    name: 'takes "idk anything" as everything, without a follow-up',
+    setup: withStep('awaiting_interests'),
+    text: 'idk anything really',
+    check: mustCall('set_interests', (i) =>
+      includesAll(i.categories, ['sports', 'hanging_out', 'studying']),
+    ),
   },
   {
     name: 'keeps a request made in the first text and asks for a name',
@@ -428,14 +438,15 @@ export const CASES: EvalCase[] = [
     ),
   },
   {
-    name: 'says it is asking people to try an activity nobody has listed',
-    // Others are on moots, but Kagan is the only one who listed pickleball.
+    name: 'says it is asking people to try something nobody has picked',
+    // Others are on moots, but all of them only picked sports, not studying.
     setup: active,
-    text: 'need 2 for pickleball at whitaker courts tonight at 7',
+    text: 'need 2 people to study with at the pcl tonight at 7',
     check: all(mustCall('create_request'), (o) => {
       const reply = o.messages.join(' ');
       const problems: string[] = [];
-      if (!/listed|try/i.test(reply)) problems.push('reply does not say nobody has listed it');
+      if (!/listed|picked|try/i.test(reply))
+        problems.push('reply does not say nobody has picked it');
       if (/nobody (else )?(is )?(signed up|around)|didn't go out|closed/i.test(reply)) {
         problems.push('reply says nobody is being asked, but others are');
       }

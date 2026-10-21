@@ -32,7 +32,7 @@ Ports and adapters. Full detail in `docs/architecture.md`.
 - **All SQL lives in `src/adapters/db/store.ts`.**
 - **The AI cannot text other users.** Do not add a tool that sends a message to anyone but the person in the thread. Invites are sent by code from templates in `src/app/copy.ts`.
 - **Code enforces rules; the prompt only explains them.** A limit that matters (caps, eligibility, validation) belongs in a use case, with a test.
-- **Every outbound text goes through `sendText`** in `src/app/outbox.ts`. It applies opt-out, logging and nudge scheduling.
+- **Every outbound text goes through `sendText`** in `src/app/outbox.ts`, polls included (`options.poll`). It applies opt-out, logging and nudge scheduling.
 - **Never use `new Date()` or `Date.now()` in `src/app` or `src/domain`.** Use `deps.clock.now()` so tests can move time.
 - **Nothing that changes goes in `SYSTEM_PROMPT`.** Per-turn data goes in `renderTurn`. Otherwise prompt caching silently breaks.
 - **Tunable numbers go in `src/config/constants.ts`**, not inline.
@@ -51,10 +51,10 @@ Ports and adapters. Full detail in `docs/architecture.md`.
 
 Do not reopen these without the user asking. Reasons are in `docs/decisions/`.
 
-- Onboarding: name, interests, one usage example, then quiet. The UT email (emailed link with a confirm button) is asked the first time someone files a request or says yes; what they tried is held and carried out when they verify. See `docs/decisions/0011-verify-email-at-first-commitment.md`.
+- Onboarding: name, an iMessage poll of four interest categories (sports, hanging out, studying, other; typing works too), one usage example, then quiet. Interests are stored as those categories; requests stay specific and each activity maps to a category. See `docs/decisions/0013-interest-categories-by-poll.md`. The UT email (emailed link with a confirm button) is asked the first time someone files a request or says yes; what they tried is held and carried out when they verify. See `docs/decisions/0011-verify-email-at-first-commitment.md`.
 - UT email: domain is `utexas.edu` or ends in `.utexas.edu`.
 - Requests are on demand. Invites go out 5 at a time, 10 minutes apart. Max 4 invites per person per 24 hours. A request stays open until it starts or fills.
-- Invites go first to people who listed the activity; they get wave 1 to themselves. When they run short, later waves ask everyone else whether they would try it (wave 1 does, if nobody listed it), with a different invite; a yes adds the activity to their interests. See `docs/decisions/0008-fallback-to-everyone-when-matches-run-short.md`.
+- Invites go first to people who picked the request's category; they get wave 1 to themselves. When they run short, later waves ask everyone else whether they would try it (wave 1 does, if nobody listed it), with a different invite; a yes adds the activity to their interests. See `docs/decisions/0008-fallback-to-everyone-when-matches-run-short.md`.
 - Off-list activities are allowed (activity `other` plus a short name). Locations must be public or shared spaces, never homes or rooms.
 - Anything a user types that others will read (name, activity name, location, game name, note) passes a word/place check in code and a separate AI check before it is saved. Blocked means nothing sent, ask to rephrase, flag. See `docs/decisions/0010-content-checks-and-off-list-activities.md`.
 - Invites name the requester by first name only.
@@ -64,7 +64,7 @@ Do not reopen these without the user asking. Reasons are in `docs/decisions/`.
 
 ## Current state
 
-As of 2026-10-19: the agent passes the eval set (47 of 47 cases) on `claude-haiku-5-5` against the real API. Messaging moved from Linq to Photon (see `docs/photon.md` and `docs/decisions/0007-photon-for-imessage.md`). Photon is written from its docs and not yet run against the account. Testing is on Photon's free plan: 10 allowlisted phones, group chats simulated. Production will be Business. Resend and Supabase have not been exercised yet. `docs/known-issues.md` lists what to verify; `docs/roadmap.md` has the order.
+As of 2026-10-21: the agent passes the eval set (48 of 48 cases) on `claude-haiku-5-5` against the real API. Messaging moved from Linq to Photon (see `docs/photon.md` and `docs/decisions/0007-photon-for-imessage.md`). Photon is written from its docs and not yet run against the account. Testing is on Photon's free plan: 10 allowlisted phones, group chats simulated. Production will be Business. Resend and Supabase have not been exercised yet. `docs/known-issues.md` lists what to verify; `docs/roadmap.md` has the order.
 
 Photon delivers inbound texts over the SDK stream consumed in `src/main.ts`, not webhooks. Every send names the line the person texts (`users.line_phone`); keep it that way, because with several lines the SDK otherwise sends from a random number.
 

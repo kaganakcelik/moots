@@ -43,7 +43,18 @@ export function verifiedAskingAround(
   return `verified. ${start} for ${what} at ${location}, ${when}.`;
 }
 
-/** The one usage example that ends onboarding. Handed to the AI to send. */
+/** The interests poll sent right after someone gives their name. */
+export const POLL_TITLE = 'what are you down for?';
+
+/** Sent after the poll settles when they picked "other" and have not said what it is. */
+export const WHAT_IS_OTHER = "what's the other thing you're into? just text me.";
+
+/** Sent after the poll settles when they asked for something before signing up. */
+export function stillWantIt(request: string): string {
+  return `you're set. still want me to find people for "${request}"?`;
+}
+
+/** The one usage example that ends onboarding. */
 export const USAGE_EXAMPLE =
   'you\'re set. whenever you want to do something, just text me, like "need 2 people to hoop at greg tonight." i\'ll find people and start a group chat.';
 

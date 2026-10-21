@@ -4,16 +4,17 @@ Every flow a user can go through, with example texts. Replies marked _(AI)_ are 
 
 ## 1. Getting started
 
-| #   | Who   | Text                                                                                                                                                      | What the server does                                                                                          |
-| --- | ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| 1   | User  | "hey moots" (the prefilled text from bemoots.com)                                                                                                         | Creates a bare record: phone number and step `awaiting_name`                                                  |
-| 2   | moots | "hey, i'm moots. what's your name?" _(AI)_ [1]                                                                                                            |                                                                                                               |
-| 3   | User  | "kagan"                                                                                                                                                   | `set_name` saves the first name; step becomes `awaiting_interests`                                            |
-| 4   | moots | "nice to meet you kagan. what are you down for? hoops, pickleball, soccer, the gym, a run, food, or anything else" _(AI)_ [1]                             |                                                                                                               |
-| 5   | User  | "i like to run and hoop, also chess and knitting"                                                                                                         | `set_interests` saves running, basketball and chess, and knitting as an other interest; step becomes `active` |
-| 6   | moots | "you're set. whenever you want to do something, just text me, like "need 2 people to hoop at greg tonight." i'll find people and start a group chat." [0] |                                                                                                               |
+| #   | Who   | Text                                                                                                                                                      | What the server does                                                   |
+| --- | ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| 1   | User  | "hey moots" (the prefilled text from bemoots.com)                                                                                                         | Creates a bare record: phone number and step `awaiting_name`           |
+| 2   | moots | "hey, i'm moots. what's your name?" _(AI)_ [1]                                                                                                            |                                                                        |
+| 3   | User  | "kagan"                                                                                                                                                   | `set_name` saves the first name; step becomes `awaiting_interests`     |
+| 4   | moots | "nice to meet you kagan. what are you down for? tap all that apply below, or just text me" _(AI)_                                                         |                                                                        |
+| 5   | moots | Poll: **what are you down for?** sports / hanging out / studying / other [1]                                                                              | Sent by code right after the AI's reply, once                          |
+| 6   | User  | Taps sports and hanging out                                                                                                                               | Each tap updates `poll_choices` and restarts a 30-second timer; no AI  |
+| 7   | moots | "you're set. whenever you want to do something, just text me, like "need 2 people to hoop at greg tonight." i'll find people and start a group chat." [0] | 30 seconds after the last tap: categories saved, step becomes `active` |
 
-After step 6 moots says nothing until the user texts or receives an invite. They are in the matching pool already; no email has been asked.
+After step 7 moots says nothing until the user texts or receives an invite. They are in the matching pool already; no email has been asked.
 
 ### Verifying the UT email, at the first request or yes
 
@@ -38,6 +39,9 @@ Things that can happen along the way:
 - **Too many texts.** Past 30 in an hour or 100 in a day, moots sends "slow down a sec, that's a lot of texts. try me again in a bit." once and ignores the rest until the window passes. STOP still works.
 - **Link expired.** Links last one hour. The page tells them to text "resend".
 - **Vague interests.** "sports" maps to nothing, so the AI asks which ones.
+- **Typing instead of tapping.** "sports and food" or "idk anything" goes to the AI, which saves the categories with `set_interests` (anything means sports, hanging out and studying). It never asks them to be more specific.
+- **Picking "other".** After the usage example: "what's the other thing you're into? just text me." The AI saves what they say as an other interest.
+- **Tapping again later.** Updates their categories quietly.
 - **No interests.** People moved past the old email step had none. They get the plain invite rather than "it's not on your list", and the AI asks once what they are into when they next text.
 - **Asking for something before signing up.** "need 2 for hoops tonight at 7 at greg" as a first text: `save_request_for_later` keeps it on the user's record and the AI carries on with the current step. When `set_interests` finishes signup, its result returns the saved request instead of the usage example, and the AI asks "you're set. still want 2 for hoops at greg tonight at 7?" A yes files it with `create_request`, which clears it; a no clears it with an empty `save_request_for_later`. A saved request older than 24 hours is ignored, since the plan has passed.
 

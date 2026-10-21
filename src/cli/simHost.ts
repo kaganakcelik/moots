@@ -271,7 +271,7 @@ export async function startSimHost(port: number): Promise<{ close: () => Promise
           const interests = await deps.store.users.getInterests(user.id);
           lines.push(
             `${i}: ${user.firstName ?? '(no name)'} · ${user.onboardingStep} · ` +
-              `${interests.activities.join(', ') || 'no interests'}${isPlayed(i) ? ' · at a terminal' : ''}`,
+              `${interests.categories.join(', ') || 'no interests'}${isPlayed(i) ? ' · at a terminal' : ''}`,
           );
         }
         return lines.length > 0 ? lines : ['nobody yet'];

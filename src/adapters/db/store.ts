@@ -5,6 +5,7 @@
  * a single transaction, and the methods map one-to-one onto `ports/store.ts`.
  */
 import { and, asc, count, desc, eq, gte, inArray, isNull, lt, lte, max, ne, or } from 'drizzle-orm';
+import { categoryOf } from '../../domain/activities.js';
 import type { Candidate, Invite, MeetupRequest, Message, User } from '../../domain/types.js';
 import type {
   AcceptResult,
@@ -83,19 +84,19 @@ function userStore(db: Db): UserStore {
         db.select().from(userInterests).where(eq(userInterests.userId, userId)),
         db.select().from(userOtherInterests).where(eq(userOtherInterests.userId, userId)),
       ]);
-      return { activities: listed.map((r) => r.activity), other: other.map((r) => r.label) };
+      return { categories: listed.map((r) => r.category), other: other.map((r) => r.label) };
     },
 
     async setInterests(userId, interests) {
       await db.transaction(async (tx) => {
         await tx.delete(userInterests).where(eq(userInterests.userId, userId));
         await tx.delete(userOtherInterests).where(eq(userOtherInterests.userId, userId));
-        const activities = [...new Set(interests.activities)];
+        const categories = [...new Set(interests.categories)];
         const other = [...new Set(interests.other)];
-        if (activities.length > 0) {
+        if (categories.length > 0) {
           await tx
             .insert(userInterests)
-            .values(activities.map((activity) => ({ userId, activity })));
+            .values(categories.map((category) => ({ userId, category })));
         }
         if (other.length > 0) {
           await tx.insert(userOtherInterests).values(other.map((label) => ({ userId, label })));
@@ -406,7 +407,7 @@ function inviteStore(db: Db): InviteStore {
           : await db
               .select({ userId: userInterests.userId })
               .from(userInterests)
-              .where(eq(userInterests.activity, request.activity));
+              .where(eq(userInterests.category, categoryOf(request.activity)));
       const invited = new Set((await alreadyInvited).map((r) => r.userId));
       const matches = new Set(matchRows.map((r) => r.userId));
       const ids = eligible.map((r) => r.userId).filter((id) => !invited.has(id));
@@ -666,7 +667,7 @@ function adminStore(db: Db): AdminStore {
       const [listed, other] = ids.length
         ? await Promise.all([
             db
-              .select({ userId: userInterests.userId, label: userInterests.activity })
+              .select({ userId: userInterests.userId, label: userInterests.category })
               .from(userInterests)
               .where(inArray(userInterests.userId, ids)),
             db

@@ -11,7 +11,12 @@
  * once. The AI can start and cancel a request and record an invite answer;
  * who is invited, how many at a time and who gets a spot are decided here.
  */
-import { activityPhrase, takesEvent, type RequestActivity } from '../domain/activities.js';
+import {
+  activityPhrase,
+  categoryOf,
+  takesEvent,
+  type RequestActivity,
+} from '../domain/activities.js';
 import { requestExpiry, selectWave } from '../domain/matching.js';
 import { cleanRequestText } from '../domain/requestText.js';
 import { isRestricted } from '../domain/restriction.js';
@@ -487,13 +492,13 @@ async function closeRequest(
   return true;
 }
 
-/** True if the user has listed at least one activity or other interest. */
+/** True if the user has picked at least one category or other interest. */
 async function hasAnyInterest(deps: Deps, userId: string): Promise<boolean> {
-  const { activities, other } = await deps.store.users.getInterests(userId);
-  return activities.length > 0 || other.length > 0;
+  const { categories, other } = await deps.store.users.getInterests(userId);
+  return categories.length > 0 || other.length > 0;
 }
 
-/** Adds a request's activity to a user's interests, keeping the rest. */
+/** Adds a request's category (or off-list label) to a user's interests, keeping the rest. */
 async function addInterest(deps: Deps, user: User, requestId: string): Promise<void> {
   const request = await deps.store.requests.findById(requestId);
   if (!request) return;
@@ -509,10 +514,11 @@ async function addInterest(deps: Deps, user: User, requestId: string): Promise<v
     });
     return;
   }
-  if (interests.activities.includes(request.activity)) return;
+  const category = categoryOf(request.activity);
+  if (interests.categories.includes(category)) return;
   await deps.store.users.setInterests(user.id, {
     ...interests,
-    activities: [...interests.activities, request.activity],
+    categories: [...interests.categories, category],
   });
 }
 

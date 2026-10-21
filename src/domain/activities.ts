@@ -1,10 +1,12 @@
 /**
- * The fixed list of activities moots recognizes.
+ * The fixed list of activities moots recognizes, and the four broad interest
+ * categories they fall under.
  *
- * Users answer the interests question in their own words ("i like to run",
- * "bball"). The AI maps what they say onto these ids, and matching then works
- * on exact ids, never on the AI's wording. Anything that maps to nothing is
- * stored as an "other" interest so we can see what to add next.
+ * Requests are specific ("hoops at greg"): the AI maps what someone asks for
+ * onto these ids. Interests are broad: at signup people tap categories in a
+ * poll (sports, hanging out, studying, other), and matching asks which
+ * category a request's activity is in. Typed interests that fit no activity
+ * are kept as "other" labels so off-list requests can still find people.
  *
  * To add an activity, add one entry here. Nothing else needs to change: the
  * agent's tool schema and prompt are generated from this list.
@@ -55,6 +57,74 @@ export const ACTIVITIES = {
 export type ActivityId = keyof typeof ACTIVITIES;
 
 /**
+ * What people pick at signup, and all that is stored as their interests. Kept
+ * broad on purpose: one tap in a poll instead of naming sports one by one.
+ */
+export const INTEREST_CATEGORIES = {
+  sports: { label: 'sports' },
+  hanging_out: { label: 'hanging out' },
+  studying: { label: 'studying' },
+  other: { label: 'other' },
+} as const satisfies Record<string, { label: string }>;
+
+export type InterestCategory = keyof typeof INTEREST_CATEGORIES;
+
+export const INTEREST_CATEGORY_IDS = Object.keys(INTEREST_CATEGORIES) as [
+  InterestCategory,
+  ...InterestCategory[],
+];
+
+/** Which category each activity is in. Every activity has one. */
+const ACTIVITY_CATEGORY: Record<ActivityId, InterestCategory> = {
+  basketball: 'sports',
+  pickleball: 'sports',
+  tennis: 'sports',
+  volleyball: 'sports',
+  sand_volleyball: 'sports',
+  soccer: 'sports',
+  flag_football: 'sports',
+  ultimate_frisbee: 'sports',
+  spikeball: 'sports',
+  badminton: 'sports',
+  table_tennis: 'sports',
+  racquetball: 'sports',
+  softball: 'sports',
+  gym: 'sports',
+  running: 'sports',
+  climbing: 'sports',
+  swimming: 'sports',
+  cycling: 'sports',
+  yoga: 'sports',
+  martial_arts: 'sports',
+  dance: 'sports',
+  hiking: 'sports',
+  golf: 'sports',
+  disc_golf: 'sports',
+  paddling: 'sports',
+  skating: 'sports',
+  studying: 'studying',
+  food: 'hanging_out',
+  coffee: 'hanging_out',
+  board_games: 'hanging_out',
+  chess: 'hanging_out',
+  video_games: 'hanging_out',
+  poker: 'hanging_out',
+  live_music: 'hanging_out',
+  watching_sports: 'hanging_out',
+};
+
+/** The category a request's activity counts as, for matching. Off-list is "other". */
+export function categoryOf(activity: RequestActivity): InterestCategory {
+  return activity === 'other' ? 'other' : ACTIVITY_CATEGORY[activity];
+}
+
+/** The category a poll option names, by its label ("hanging out"), if any. */
+export function categoryFromLabel(label: string): InterestCategory | null {
+  const wanted = label.trim().toLowerCase();
+  return INTEREST_CATEGORY_IDS.find((c) => INTEREST_CATEGORIES[c].label === wanted) ?? null;
+}
+
+/**
  * What a request is for: an activity from the list, or "other" for something
  * that is not on it, named by the request's `customActivity` ("a jam session").
  */
@@ -63,8 +133,8 @@ export type RequestActivity = ActivityId | 'other';
 export const ACTIVITY_IDS = Object.keys(ACTIVITIES) as [ActivityId, ...ActivityId[]];
 
 /**
- * The handful of examples shown in the interests question. Ordered by where we
- * most want density, since people tend to pick from what they are shown.
+ * A handful of activities used as examples when the AI explains what moots is
+ * for. Ordered by where we most want density.
  */
 export const SHORT_LIST: readonly ActivityId[] = [
   'basketball',
@@ -112,7 +182,7 @@ export function activityPhrase(
   return event && phrase ? phrase(event.replace(/^the\s+/i, '')) : casualName(id);
 }
 
-/** The examples in the interests question, e.g. "hoops, pickleball, soccer, ...". */
+/** A few example activities, e.g. "hoops, pickleball, soccer, ...". */
 export function shortListText(): string {
   return SHORT_LIST.map(casualName).join(', ');
 }

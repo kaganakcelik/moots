@@ -14,6 +14,7 @@ import type { Deps } from './deps.js';
 import { conversationLock, JOB_KINDS, type InboundPayload } from './jobs.js';
 import { optBackIn, optOut } from './onboarding.js';
 import { sendText } from './outbox.js';
+import { recordPollVote, sendInterestsPollIfDue } from './interestsPoll.js';
 import { createToolExecutor } from './tools.js';
 
 /**
@@ -80,6 +81,11 @@ async function runAgentAndReply(
       force: current.optedOutAt !== null && !isNudge,
     });
   }
+
+  // Right after they give their name, the interests question goes out as a
+  // poll, below the AI's reply. Code sends it, at most once.
+  const after = (await deps.store.users.findById(user.id)) ?? current;
+  await sendInterestsPollIfDue(deps, after);
 }
 
 /** How many of a user's recent texts to search for the message a tapback is on. */
@@ -190,6 +196,12 @@ export async function handleInbound(deps: Deps, event: InboundPayload): Promise<
         idempotencyKey: `restricted:${event.eventId}`,
       });
     }
+    return;
+  }
+
+  // A tap on the interests poll is handled by code; the AI never sees it as a turn.
+  if (event.pollVote) {
+    await recordPollVote(deps, user, event.pollVote);
     return;
   }
 

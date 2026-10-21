@@ -177,8 +177,8 @@ describe('requests', () => {
     expect(invitesToSam).toHaveLength(4);
   });
 
-  it('asks people who listed the activity first, and never the requester', async () => {
-    const runner = await app.onboardedUser('Runner', ['running']);
+  it('asks people whose category it is first, and never the requester', async () => {
+    const runner = await app.onboardedUser('Runner', ['food']);
     const [sam] = await hoopers(1);
     const result = await hoopRequest(2);
     expect(result).toMatchObject({ eligiblePeople: 2, interestedPeople: 1 });
@@ -238,10 +238,10 @@ describe('requests', () => {
     expect(app.messaging.lastTextTo(sam!.phone)).toContain('Kagan needs 1 more for hoops at greg');
   });
 
-  it('goes straight to everyone else when nobody listed the activity', async () => {
+  it('goes straight to everyone else when nobody picked its category', async () => {
     const [runner, lifter] = await Promise.all([
-      app.onboardedUser('Runner', ['running']),
-      app.onboardedUser('Lifter', ['gym']),
+      app.onboardedUser('Runner', ['food']),
+      app.onboardedUser('Lifter', ['studying']),
     ]);
     const result = await createRequest(app.deps, kagan, {
       activity: 'pickleball',
@@ -257,10 +257,10 @@ describe('requests', () => {
     }
   });
 
-  it('adds the activity to the interests of someone who says yes to trying it', async () => {
+  it('adds the category to the interests of someone who says yes to trying it', async () => {
     const [runner, lifter] = await Promise.all([
-      app.onboardedUser('Runner', ['running']),
-      app.onboardedUser('Lifter', ['gym']),
+      app.onboardedUser('Runner', ['food']),
+      app.onboardedUser('Lifter', ['coffee']),
     ]);
     const requestId = idOf(
       await createRequest(app.deps, kagan, {
@@ -278,11 +278,13 @@ describe('requests', () => {
     expect(await respondToInvite(app.deps, lifter, requestId, false)).toMatchObject({
       outcome: 'declined',
     });
-    expect((await app.deps.store.users.getInterests(runner.id)).activities).toEqual([
-      'running',
-      'pickleball',
+    expect((await app.deps.store.users.getInterests(runner.id)).categories.sort()).toEqual([
+      'hanging_out',
+      'sports',
     ]);
-    expect((await app.deps.store.users.getInterests(lifter.id)).activities).toEqual(['gym']);
+    expect((await app.deps.store.users.getInterests(lifter.id)).categories).toEqual([
+      'hanging_out',
+    ]);
   });
 
   it('does not invite people who opted out', async () => {

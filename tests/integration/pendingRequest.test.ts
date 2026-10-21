@@ -71,7 +71,7 @@ describe('a request made before signing up', () => {
     await tool('save_request_for_later', { request: ASK });
     await upToInterests();
     const result = (await tool('set_interests', {
-      activities: ['basketball'],
+      categories: ['sports'],
       other: [],
     })) as Record<string, unknown>;
     expect(result).toMatchObject({ ok: true, request_from_signup: ASK });
@@ -81,7 +81,7 @@ describe('a request made before signing up', () => {
   it('ends signup with the usage example when nothing was asked', async () => {
     await upToInterests();
     const result = (await tool('set_interests', {
-      activities: ['basketball'],
+      categories: ['sports'],
       other: [],
     })) as Record<string, unknown>;
     expect(result.usage_example).toBeDefined();
@@ -91,7 +91,7 @@ describe('a request made before signing up', () => {
   it('is cleared once the request is actually made', async () => {
     await tool('save_request_for_later', { request: ASK });
     await upToInterests();
-    await tool('set_interests', { activities: ['basketball'], other: [] });
+    await tool('set_interests', { categories: ['sports'], other: [] });
     const result = await createRequest(app.deps, await reload(), {
       activity: 'basketball',
       spots: 2,

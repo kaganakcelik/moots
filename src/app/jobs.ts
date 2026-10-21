@@ -22,6 +22,18 @@ export const InboundPayload = z.object({
    * Set when this is a tapback rather than typed text: which of moots' messages
    * it was on. Only a tapback on an invite is an answer; others are ignored.
    */
+  /** Set when this is a tap on a poll moots sent, not typed text. Handled by code, never the AI. */
+  pollVote: z
+    .object({
+      /** The poll's message id, as returned when it was sent. */
+      pollId: z.string(),
+      /** The option's label, e.g. "hanging out". */
+      option: z.string(),
+      /** False when they untapped it. */
+      selected: z.boolean(),
+    })
+    .nullable()
+    .default(null),
   reaction: z
     .object({
       /** The provider's id for the message reacted to, if it gave one. */
@@ -44,6 +56,8 @@ export const SettlePayload = z.object({ requestId: z.string() });
 export const GroupPayload = z.object({ requestId: z.string() });
 /** Tell the people involved that the organizer changed the plan. */
 export const UpdateNoticePayload = z.object({ requestId: z.string(), updatedAt: z.string() });
+/** Save someone's interests poll choices once they stop tapping. */
+export const PollSettlePayload = z.object({ userId: z.string() });
 /** Ask everyone in a meetup whether it happened. */
 export const CheckinPayload = z.object({ requestId: z.string() });
 
@@ -55,6 +69,7 @@ export const JOB_KINDS = {
   group: 'group',
   updateNotice: 'update_notice',
   checkin: 'checkin',
+  pollSettle: 'poll_settle',
 } as const;
 
 /**

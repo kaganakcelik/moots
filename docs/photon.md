@@ -51,6 +51,12 @@ The stream carries everything that happens on our lines. `parsePhotonInbound` ke
 
 A sender is identified by `sender.id`, the handle Apple reports. Usually that's an E.164 phone number, but iMessage can also send from an **Apple ID email**. moots stores whichever handle arrives in `users.phone` and treats it as the person's identity, which works: replies go back to the same handle. One person who texts from both their number and their email would appear as two users; that's rare, and acceptable for now.
 
+### Polls
+
+The signup interests question is a native iMessage poll, sent with the SDK's `poll(title, options)`. Taps come back on the stream as `poll_option` messages: the option's title, `selected` true or false, and `pollMessageGuid`, the poll's message id, which moots stores to ignore taps on any other poll. There is no "done": a person can tap and untap freely, so moots waits 30 seconds after the last tap.
+
+Needs SDK 12.13.0 or later. On 12.10.1 every vote was dropped with a parse error, because Photon sends vote events without the poll's title. What phones without iMessage polls (older iOS, Android) show is not yet confirmed.
+
 ### Read receipts and typing
 
 - **Read receipts.** As soon as a one-to-one text is saved, moots marks it read (`message.read()`, called from `markRead` in `inbound.ts`), so the sender sees "Read". iMessage marks the whole chat read up to that text. Group messages are never marked read. A failure is logged and ignored, since the text is already saved.

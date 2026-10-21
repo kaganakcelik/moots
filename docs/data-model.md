@@ -37,12 +37,13 @@ One row per phone number.
 | `name_changed_at`                                        | When a signed-up user last changed their name. A name can change once a week after signup, since it is in every invite they send. Changes during signup are not recorded or limited.                                                                                                                       |
 | `held_action`                                            | JSON. What an unverified user tried to do: a request (its checked details) or a yes to an invite (`request_id`). Carried out by code when they press the verify button, then cleared.                                                                                                                      |
 | `restricted_until`, `restricted_at`, `restricted_reason` | Set only by the team through the admin endpoints. While `restricted_until` is in the future, their texts are ignored after one "paused" reply and they are never invited. Lifting clears `restricted_until`; the other two stay as history. See [decision 0012](decisions/0012-team-only-restrictions.md). |
+| `interests_poll_id`, `poll_choices`                      | The signup poll's message id (taps on any other poll are ignored) and what is tapped in it right now. Saved as interests 30 seconds after the last tap.                                                                                                                                                    |
 
 A row with only a phone and `awaiting_name` is someone who texted once and never answered. Counting those gives the drop-off at the first question.
 
 ### `user_interests` and `user_other_interests`
 
-`user_interests` holds activities from the fixed list (`src/domain/activities.ts`), one row per user and activity, indexed by activity because matching asks "who likes basketball". `user_other_interests` holds things users named that are not on the list, as typed. Query it to decide what to add next:
+`user_interests` holds broad categories (`sports`, `hanging_out`, `studying`, `other`), one row per user and category, indexed because matching asks "who is into sports". The column is still named `activity` from when it held specific activities; migration 0014 converted every row to its category ([decision 0013](decisions/0013-interest-categories-by-poll.md)). `user_other_interests` holds things users named that are not on the list, as typed. Query it to decide what to add next:
 
 ```sql
 select label, count(*) from user_other_interests group by label order by 2 desc;
@@ -99,12 +100,12 @@ A request leaves `open` exactly once. The update that closes it has `where statu
 
 One row per person asked, unique on request and user.
 
-| Column              | Notes                                                                                                                                                                                                                              |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `wave`              | Which batch they were in                                                                                                                                                                                                           |
-| `added_to_group_at` | When they were put into the request's group chat. Set once, so a retried `group` job never adds someone twice or repeats their join line.                                                                                          |
-| `matched_interest`  | True if they had listed the activity. False if they were asked whether they would try it, which decides the invite wording and whether a yes adds the activity to their interests. Also measures how often non-matches fill games. |
-| `status`            | `sent`, `accepted`, `declined` or `missed` (the request closed before they answered)                                                                                                                                               |
+| Column              | Notes                                                                                                                                                                                                                                        |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `wave`              | Which batch they were in                                                                                                                                                                                                                     |
+| `added_to_group_at` | When they were put into the request's group chat. Set once, so a retried `group` job never adds someone twice or repeats their join line.                                                                                                    |
+| `matched_interest`  | True if they had picked the request's category. False if they were asked whether they would try it, which decides the invite wording and whether a yes adds the activity to their interests. Also measures how often non-matches fill games. |
+| `status`            | `sent`, `accepted`, `declined` or `missed` (the request closed before they answered)                                                                                                                                                         |
 
 The index on `(user_id, sent_at)` serves the daily invite cap.
 

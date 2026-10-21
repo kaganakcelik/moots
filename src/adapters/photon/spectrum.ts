@@ -8,7 +8,7 @@
  * reconnect. Sending needs the SDK in-process anyway, and the stream needs no
  * public URL, so local testing works without a tunnel. See docs/photon.md.
  */
-import { Spectrum } from '@spectrum-ts/core';
+import { poll, Spectrum } from '@spectrum-ts/core';
 import { imessage } from '@spectrum-ts/imessage';
 import { z } from 'zod';
 import type { PhotonTransport } from './client.js';
@@ -71,6 +71,11 @@ export async function connectPhoton(options: {
       async sendDirect(to, body, line) {
         const space = await im.space.create(to, params(line));
         const sent = await space.send(body);
+        return sent?.id ?? null;
+      },
+      async sendPoll(to, title, options, line) {
+        const space = await im.space.create(to, params(line));
+        const sent = await space.send(poll(title, options));
         return sent?.id ?? null;
       },
       async createGroup(to, body, line) {

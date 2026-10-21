@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as copy from '../../src/app/copy.js';
 import { confirmVerification, setName, submitEmail } from '../../src/app/onboarding.js';
 import { createRequest, respondToInvite } from '../../src/app/requests.js';
-import type { ActivityId } from '../../src/domain/activities.js';
+import { type ActivityId, categoryOf } from '../../src/domain/activities.js';
 import type { User } from '../../src/domain/types.js';
 import { createTestApp, HOUR, MINUTE, START, type TestApp } from '../helpers.js';
 
@@ -24,7 +24,10 @@ describe('email verification at the first request or yes', () => {
     const phone = `+1512666${String(++phones).padStart(4, '0')}`;
     const { user } = await app.deps.store.users.findOrCreateByPhone(phone, app.clock.now());
     await setName(app.deps, user, firstName);
-    await app.deps.store.users.setInterests(user.id, { activities, other: [] });
+    await app.deps.store.users.setInterests(user.id, {
+      categories: activities.map(categoryOf),
+      other: [],
+    });
     return app.deps.store.users.update(user.id, { onboardingStep: 'active' });
   };
   const reload = async (user: User) => (await app.deps.store.users.findById(user.id))!;
@@ -145,7 +148,7 @@ describe('email verification at the first request or yes', () => {
   it('sends the plain invite to someone with no interests, and "try it" to someone with others', async () => {
     const kagan = await app.onboardedUser('Kagan', ['basketball']);
     const blank = await unverified('Blank', []);
-    const runner = await unverified('Runner', ['running']);
+    const runner = await unverified('Runner', ['food']);
     await hoops(kagan, { spots: 2 });
     await app.worker.runUntilIdle();
     await app.advance(10 * MINUTE);

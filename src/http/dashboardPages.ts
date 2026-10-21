@@ -470,7 +470,7 @@ function bubble(m: Message, ctx: PageContext): Safe {
 /** One person: profile, their whole conversation with moots, requests, invites and flags. */
 export function userPage(d: UserDetail, ctx: PageContext): string {
   const u = d.user;
-  const interests = [...d.interests.activities, ...d.interests.other];
+  const interests = [...d.interests.categories, ...d.interests.other];
   const fact = (label: string, value: Value) =>
     html`<dt>${label}</dt>
       <dd>${value ?? '—'}</dd>`;

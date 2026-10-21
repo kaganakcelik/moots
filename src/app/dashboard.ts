@@ -56,7 +56,7 @@ export function listUsers(deps: Deps, step: OnboardingStep | null): Promise<Admi
 
 export interface UserDetail {
   user: User;
-  interests: { activities: string[]; other: string[] };
+  interests: { categories: string[]; other: string[] };
   messages: Awaited<ReturnType<Deps['store']['messages']['recent']>>;
   organized: AdminRequestRow[];
   invites: InviteWithRequest[];
