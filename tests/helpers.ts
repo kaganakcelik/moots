@@ -20,6 +20,7 @@ import { conversationLock, JOB_KINDS } from '../src/app/jobs.js';
 import { seedOnboardedUser } from '../src/cli/seed.js';
 import { DEFAULT_SETTINGS } from '../src/config/constants.js';
 import type { ActivityId } from '../src/domain/activities.js';
+import type { Gender, GenderPreference } from '../src/domain/gender.js';
 import type { User } from '../src/domain/types.js';
 import { Worker } from '../src/jobs/worker.js';
 
@@ -85,14 +86,19 @@ export async function createTestApp() {
       await worker.runUntilIdle();
     },
 
-    /** Creates a fully onboarded user with the given interests. */
-    async onboardedUser(firstName: string, activities: ActivityId[]): Promise<User> {
+    /** Creates a fully onboarded user with the given interests, and optionally a gender. */
+    async onboardedUser(
+      firstName: string,
+      activities: ActivityId[],
+      gender?: { gender: Gender; preference: GenderPreference },
+    ): Promise<User> {
       const n = ++phoneCounter;
       const user = await seedOnboardedUser(deps, email, {
         phone: `+1512555${String(n).padStart(4, '0')}`,
         firstName,
         email: `${firstName.toLowerCase()}${n}@utexas.edu`,
         activities,
+        ...(gender ? { gender } : {}),
       });
       // Onboarding sends its own texts; clear them so tests see only what they cause.
       messaging.texts.length = 0;

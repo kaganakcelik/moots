@@ -43,7 +43,14 @@ export function verifiedAskingAround(
   return `verified. ${start} for ${what} at ${location}, ${when}.`;
 }
 
-/** The interests poll sent right after someone gives their name. */
+/** The gender poll sent right after someone gives their name. Never shown to anyone else. */
+export const GENDER_POLL_TITLE = 'who do you want to meet up with?';
+
+/** Sent once the gender poll is answered, right above the interests poll. */
+export const INTERESTS_LEAD_IN =
+  'got it. last one: what are you down for? tap all that apply, or just text me';
+
+/** The interests poll, sent once the gender poll is answered. */
 export const POLL_TITLE = 'what are you down for?';
 
 /** Sent after the poll settles when they picked "other" and have not said what it is. */

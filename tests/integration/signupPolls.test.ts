@@ -8,7 +8,7 @@ import { createTestApp, MINUTE, type TestApp } from '../helpers.js';
 const PHONE = '+15125550100';
 const SETTLE = 30_000;
 
-describe('the interests poll at signup', () => {
+describe('the signup polls', () => {
   let app: TestApp;
   let turns: number;
 
@@ -29,9 +29,13 @@ describe('the interests poll at signup', () => {
   afterEach(() => app.close());
 
   const user = async (): Promise<User> => (await app.deps.store.users.findByPhone(PHONE))!;
+  /** Name, then the gender poll answered; returns the interests poll that follows. */
   const signUp = async () => {
     // The stand-in AI takes a first text with no name yet as the name.
     await app.text(PHONE, 'kagan');
+    const genderPoll = app.messaging.lastPollTo(PHONE)!;
+    await tap(genderPoll.id, 'male, anyone');
+    await app.advance(SETTLE + 1000);
     return app.messaging.lastPollTo(PHONE)!;
   };
   /** Delivers one tap on a poll, as Photon reports it, and runs what it sets off. */
@@ -53,11 +57,18 @@ describe('the interests poll at signup', () => {
     await app.worker.runUntilIdle();
   };
 
-  it('is sent once, right after the reply to their name', async () => {
-    const poll = await signUp();
-    expect(poll).toMatchObject({
-      title: copy.POLL_TITLE,
-      options: ['sports', 'hanging out', 'studying', 'other'],
+  it('asks who they want to meet right after the reply to their name, once', async () => {
+    await app.text(PHONE, 'kagan');
+    expect(app.messaging.polls).toHaveLength(1);
+    expect(app.messaging.lastPollTo(PHONE)).toMatchObject({
+      title: copy.GENDER_POLL_TITLE,
+      options: [
+        'male, anyone',
+        'male, guys only',
+        'female, anyone',
+        'female, girls only',
+        'other / rather not say',
+      ],
     });
     const history = await app.deps.store.messages.recent((await user()).id, 10);
     expect(history.at(-1)!.body).toContain('(poll)');
@@ -65,6 +76,50 @@ describe('the interests poll at signup', () => {
 
     await app.text(PHONE, 'wait what is this');
     expect(app.messaging.polls).toHaveLength(1);
+  });
+
+  it('saves the last gender option tapped, then sends the interests poll', async () => {
+    await app.text(PHONE, 'kagan');
+    const genderPoll = app.messaging.lastPollTo(PHONE)!;
+    await tap(genderPoll.id, 'male, anyone');
+    await tap(genderPoll.id, 'female, girls only');
+    await app.advance(SETTLE + 1000);
+
+    expect(await user()).toMatchObject({
+      gender: 'female',
+      genderPreference: 'same',
+      onboardingStep: 'awaiting_interests',
+    });
+    expect(app.messaging.lastTextTo(PHONE)).toBe(copy.INTERESTS_LEAD_IN);
+    expect(app.messaging.lastPollTo(PHONE)).toMatchObject({
+      title: copy.POLL_TITLE,
+      options: ['sports', 'hanging out', 'studying', 'other'],
+    });
+  });
+
+  it('waits when the gender option is untapped, and saves "rather not say" as mixed', async () => {
+    await app.text(PHONE, 'kagan');
+    const genderPoll = app.messaging.lastPollTo(PHONE)!;
+    await tap(genderPoll.id, 'female, anyone');
+    await tap(genderPoll.id, 'female, anyone', false);
+    await app.advance(SETTLE + 1000);
+    expect((await user()).onboardingStep).toBe('awaiting_gender');
+
+    await tap(genderPoll.id, 'other / rather not say');
+    await app.advance(SETTLE + 1000);
+    expect(await user()).toMatchObject({ gender: 'undisclosed', genderPreference: 'any' });
+  });
+
+  it('sends the interests poll after a typed gender answer too', async () => {
+    app.agent.script = async (turn, tool) => {
+      const profile = turn.state.profile as { first_name: string | null };
+      if (!profile.first_name) await tool('set_name', { first_name: 'Kagan' });
+      else await tool('set_gender', { gender: 'male', preference: 'any' });
+      return { messages: ['ok'], followUpLevel: 0 };
+    };
+    await app.text(PHONE, 'kagan');
+    await app.text(PHONE, 'guy, doesnt matter');
+    expect(app.messaging.lastPollTo(PHONE)!.title).toBe(copy.POLL_TITLE);
   });
 
   it('saves the taps once they stop, without the AI, and finishes signup', async () => {

@@ -53,6 +53,10 @@ export interface UserStore {
         | 'restrictedReason'
         | 'interestsPollId'
         | 'pollChoices'
+        | 'gender'
+        | 'genderPreference'
+        | 'genderPollId'
+        | 'genderPollChoice'
       >
     >,
   ): Promise<User>;
@@ -115,6 +119,7 @@ export interface NewRequest {
   activity: RequestActivity;
   customActivity: string | null;
   interestLabels: string[];
+  onlyGender: 'male' | 'female' | null;
   spots: number;
   startsAt: Date;
   location: string;

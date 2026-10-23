@@ -14,7 +14,7 @@ import type { Deps } from './deps.js';
 import { conversationLock, JOB_KINDS, type InboundPayload } from './jobs.js';
 import { optBackIn, optOut } from './onboarding.js';
 import { sendText } from './outbox.js';
-import { recordPollVote, sendInterestsPollIfDue } from './interestsPoll.js';
+import { recordPollVote, sendSignupPollIfDue } from './signupPolls.js';
 import { createToolExecutor } from './tools.js';
 
 /**
@@ -82,10 +82,11 @@ async function runAgentAndReply(
     });
   }
 
-  // Right after they give their name, the interests question goes out as a
-  // poll, below the AI's reply. Code sends it, at most once.
+  // Right after they give their name (or a typed gender answer), the next
+  // signup question goes out as a poll, below the AI's reply. Code sends
+  // each poll at most once.
   const after = (await deps.store.users.findById(user.id)) ?? current;
-  await sendInterestsPollIfDue(deps, after);
+  await sendSignupPollIfDue(deps, after);
 }
 
 /** How many of a user's recent texts to search for the message a tapback is on. */
@@ -199,7 +200,7 @@ export async function handleInbound(deps: Deps, event: InboundPayload): Promise<
     return;
   }
 
-  // A tap on the interests poll is handled by code; the AI never sees it as a turn.
+  // A tap on a signup poll is handled by code; the AI never sees it as a turn.
   if (event.pollVote) {
     await recordPollVote(deps, user, event.pollVote);
     return;

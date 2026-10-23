@@ -56,7 +56,7 @@ export const SettlePayload = z.object({ requestId: z.string() });
 export const GroupPayload = z.object({ requestId: z.string() });
 /** Tell the people involved that the organizer changed the plan. */
 export const UpdateNoticePayload = z.object({ requestId: z.string(), updatedAt: z.string() });
-/** Save someone's interests poll choices once they stop tapping. */
+/** Save someone's signup poll answers once they stop tapping. */
 export const PollSettlePayload = z.object({ userId: z.string() });
 /** Ask everyone in a meetup whether it happened. */
 export const CheckinPayload = z.object({ requestId: z.string() });

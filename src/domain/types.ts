@@ -6,13 +6,14 @@
  * without knowing how anything is stored.
  */
 import type { InterestCategory, RequestActivity } from './activities.js';
+import type { Gender, GenderPreference } from './gender.js';
 
 /**
  * Where a user is in the getting-started flow. `active` means onboarding is
  * done. Email verification is not a step: it is asked for the first time they
  * file a request or say yes to an invite (see `HeldAction`).
  */
-export type OnboardingStep = 'awaiting_name' | 'awaiting_interests' | 'active';
+export type OnboardingStep = 'awaiting_name' | 'awaiting_gender' | 'awaiting_interests' | 'active';
 
 /**
  * What an unverified user tried to do, kept while they verify their email and
@@ -72,6 +73,12 @@ export interface User {
   interestsPollId: string | null;
   /** What is tapped in that poll right now, saved after a pause (`pollSettleMs`). */
   pollChoices: InterestCategory[] | null;
+  /** Never shown to anyone; only decides who is invited. Null: not asked yet. */
+  gender: Gender | null;
+  genderPreference: GenderPreference | null;
+  genderPollId: string | null;
+  /** The option last tapped in the gender poll, saved after a pause. */
+  genderPollChoice: string | null;
   createdAt: Date;
 }
 
@@ -118,6 +125,8 @@ export interface MeetupRequest {
   customActivity: string | null;
   /** For activity "other": typed interests that fit it, used to pick who is asked first. */
   interestLabels: string[];
+  /** Only this gender is invited; null for a mixed request. */
+  onlyGender: 'male' | 'female' | null;
   /** How many other people the requester wants. */
   spots: number;
   startsAt: Date;

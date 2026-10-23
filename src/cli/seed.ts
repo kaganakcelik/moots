@@ -10,6 +10,7 @@ import type { Deps } from '../app/deps.js';
 import { conversationLock, JOB_KINDS } from '../app/jobs.js';
 import { confirmVerification, setInterests, submitEmail } from '../app/onboarding.js';
 import { type ActivityId, categoryOf } from '../domain/activities.js';
+import type { Gender, GenderPreference } from '../domain/gender.js';
 import type { User } from '../domain/types.js';
 
 export interface SeedUser {
@@ -18,6 +19,8 @@ export interface SeedUser {
   /** A utexas.edu address unique to this user. */
   email: string;
   activities: ActivityId[];
+  /** Left unset, they count as not asked: fine with mixed games. */
+  gender?: { gender: Gender; preference: GenderPreference };
 }
 
 export async function seedOnboardedUser(
@@ -38,6 +41,9 @@ export async function seedOnboardedUser(
   await store.users.update(user.id, {
     firstName: seed.firstName,
     onboardingStep: 'awaiting_interests',
+    ...(seed.gender
+      ? { gender: seed.gender.gender, genderPreference: seed.gender.preference }
+      : {}),
   });
 
   const submitted = await submitEmail(deps, await reload(user.id), seed.email);

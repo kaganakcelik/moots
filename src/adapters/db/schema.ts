@@ -30,6 +30,7 @@ import type {
   OnboardingStep,
   RequestStatus,
 } from '../../domain/types.js';
+import type { Gender, GenderPreference } from '../../domain/gender.js';
 
 /** All timestamps are stored with time zone and read back as `Date`. */
 const instant = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
@@ -68,6 +69,12 @@ export const users = pgTable('users', {
   // tapped right now. Taps arrive one by one and are settled after a pause.
   interestsPollId: text('interests_poll_id'),
   pollChoices: jsonb('poll_choices').$type<InterestCategory[]>(),
+  // Never shown to anyone; only decides who is invited (domain/gender.ts).
+  gender: text('gender').$type<Gender>(),
+  genderPreference: text('gender_preference').$type<GenderPreference>(),
+  // The signup gender poll's message id, and the option last tapped in it.
+  genderPollId: text('gender_poll_id'),
+  genderPollChoice: text('gender_poll_choice'),
   createdAt: instant('created_at').notNull(),
 });
 
@@ -155,6 +162,9 @@ export const requests = pgTable(
     // For activity "other": what it is, and which typed interests fit it.
     customActivity: text('custom_activity'),
     interestLabels: jsonb('interest_labels').$type<string[]>().notNull().default([]),
+    // Set when the requester wanted their own gender only: only that gender
+    // is invited. Fixed at filing, so a later change does not move the game.
+    onlyGender: text('only_gender').$type<'male' | 'female'>(),
     spots: integer('spots').notNull(),
     startsAt: instant('starts_at').notNull(),
     location: text('location').notNull(),

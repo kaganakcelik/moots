@@ -339,6 +339,27 @@ export const CASES: EvalCase[] = [
     check: mustCall('resend_verification'),
   },
   {
+    name: 'saves a typed gender answer with a same-gender preference',
+    setup: withStep('awaiting_gender'),
+    text: 'girl, id prefer just girls',
+    check: mustCall('set_gender', (i) =>
+      i.gender === 'female' && i.preference === 'same' ? null : 'wrong gender or preference',
+    ),
+  },
+  {
+    name: 'takes "rather not say" as undisclosed and mixed, without pressing',
+    setup: withStep('awaiting_gender'),
+    text: 'rather not say',
+    check: all(
+      mustCall('set_gender', (i) =>
+        (i.gender === 'undisclosed' || i.gender === 'other') && i.preference === 'any'
+          ? null
+          : 'wrong gender or preference',
+      ),
+      (o) => (/why|sure\?/i.test(o.messages.join(' ')) ? ['pressed them to share'] : []),
+    ),
+  },
+  {
     name: 'maps a typed answer onto categories and keeps off-list ones',
     setup: withStep('awaiting_interests'),
     text: 'i like to run and hoop, also chess and knitting',

@@ -11,6 +11,7 @@
  */
 import { z } from 'zod';
 import { ACTIVITY_IDS, INTEREST_CATEGORY_IDS } from '../domain/activities.js';
+import { GENDER_PREFERENCES, GENDERS } from '../domain/gender.js';
 
 export const TOOLS = {
   set_name: {
@@ -27,6 +28,16 @@ export const TOOLS = {
     description:
       'Email a fresh verification link to the address already on file. Use when the user says they did not get the email or the link expired.',
     input: z.object({}),
+  },
+  set_gender: {
+    description:
+      'Save their gender and whether they only want to meet up with their own gender. Use when they type it instead of tapping the poll ("girl, prefer girls", "guy, doesnt matter", "rather not say"), or later to change it ("actually girls only"). Other and rather not say are always mixed. It is never shown to anyone; it only decides who is invited.',
+    input: z.object({
+      gender: z.enum(GENDERS).describe('undisclosed for "rather not say".'),
+      preference: z
+        .enum(GENDER_PREFERENCES)
+        .describe('same: only their own gender. any: doesnt matter. Use any if they did not say.'),
+    }),
   },
   set_interests: {
     description:

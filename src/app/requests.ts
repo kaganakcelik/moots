@@ -18,6 +18,7 @@ import {
   type RequestActivity,
 } from '../domain/activities.js';
 import { requestExpiry, selectWave } from '../domain/matching.js';
+import { requestOnlyGender } from '../domain/gender.js';
 import { cleanRequestText } from '../domain/requestText.js';
 import { isRestricted } from '../domain/restriction.js';
 import { deferPastQuietHours, describeWhen, isQuietTime, type QuietHours } from '../domain/time.js';
@@ -259,6 +260,8 @@ export async function createRequest(
     activity: input.activity,
     customActivity,
     interestLabels: isOther ? screened.matchingInterests : [],
+    // Someone who asked for their own gender only gets a same-gender game.
+    onlyGender: requestOnlyGender(user.gender, user.genderPreference),
     spots: input.spots,
     startsAt: input.startsAt,
     location,

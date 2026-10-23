@@ -15,7 +15,7 @@
  */
 import { handleInbound, handleNudge } from '../app/conversation.js';
 import type { Deps } from '../app/deps.js';
-import { settleInterestsPoll } from '../app/interestsPoll.js';
+import { settleSignupPolls } from '../app/signupPolls.js';
 import {
   CheckinPayload,
   GroupPayload,
@@ -52,7 +52,7 @@ const HANDLERS: Record<string, Handler> = {
     return sendUpdateNotice(deps, requestId, updatedAt);
   },
   [JOB_KINDS.checkin]: (deps, p) => sendCheckins(deps, CheckinPayload.parse(p).requestId),
-  [JOB_KINDS.pollSettle]: (deps, p) => settleInterestsPoll(deps, PollSettlePayload.parse(p).userId),
+  [JOB_KINDS.pollSettle]: (deps, p) => settleSignupPolls(deps, PollSettlePayload.parse(p).userId),
 };
 
 export interface WorkerOptions {

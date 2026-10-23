@@ -391,6 +391,12 @@ function inviteStore(db: Db): InviteStore {
             eq(users.onboardingStep, 'active'),
             isNull(users.optedOutAt),
             or(isNull(users.restrictedUntil), lte(users.restrictedUntil, now)),
+            // A same-gender game asks only that gender. A mixed one asks only
+            // people fine with mixed, so nobody who wanted their own gender
+            // lands in a mixed group. Not asked yet counts as fine with mixed.
+            request.onlyGender
+              ? eq(users.gender, request.onlyGender)
+              : or(isNull(users.genderPreference), ne(users.genderPreference, 'same')),
             ne(users.id, request.requesterId),
           ),
         );

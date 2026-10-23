@@ -1,7 +1,8 @@
 /**
  * Getting a user started: name, interests, and UT email verification.
  *
- * The flow is name -> interests -> one usage example -> quiet. Email is not
+ * The flow is name -> gender and who they want to meet (one poll) ->
+ * interests (a poll) -> one usage example -> quiet. Email is not
  * part of signup: it is asked for the first time someone files a request or
  * says yes to an invite, because that is when another student relies on them
  * being a student. What they tried is held (`users.held_action`) and carried
@@ -15,6 +16,7 @@
  */
 import { createHash, randomBytes } from 'node:crypto';
 import type { InterestCategory } from '../domain/activities.js';
+import { effectivePreference, type Gender, type GenderPreference } from '../domain/gender.js';
 import type { HeldAction, User } from '../domain/types.js';
 import { parseUtEmail } from '../domain/utEmail.js';
 import * as copy from './copy.js';
@@ -103,7 +105,7 @@ export async function setName(deps: Deps, user: User, rawName: string): Promise<
   await deps.store.users.update(user.id, {
     firstName,
     ...(checked.changedAt ? { nameChangedAt: checked.changedAt } : {}),
-    ...(user.onboardingStep === 'awaiting_name' ? { onboardingStep: 'awaiting_interests' } : {}),
+    ...(user.onboardingStep === 'awaiting_name' ? { onboardingStep: 'awaiting_gender' } : {}),
   });
   return { ok: true, firstName };
 }
@@ -257,6 +259,27 @@ async function carryOutHeldAction(
     whenText(deps, request),
     result.invitesHeldUntil,
   );
+}
+
+/**
+ * Saves someone's gender and whether they want to meet only their own gender.
+ * Other and rather-not-say are always mixed. During signup this moves them on
+ * to the interests question. It is never shown to anyone.
+ */
+export async function setGender(
+  deps: Deps,
+  user: User,
+  input: { gender: Gender; preference: GenderPreference | null },
+): Promise<{ ok: true; gender: Gender; preference: GenderPreference }> {
+  const preference = effectivePreference(input.gender, input.preference);
+  await deps.store.users.update(user.id, {
+    gender: input.gender,
+    genderPreference: preference,
+    ...(user.onboardingStep === 'awaiting_gender'
+      ? { onboardingStep: 'awaiting_interests' as const }
+      : {}),
+  });
+  return { ok: true, gender: input.gender, preference };
 }
 
 export type SetInterestsResult =

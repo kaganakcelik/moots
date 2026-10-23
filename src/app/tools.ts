@@ -27,6 +27,8 @@ const handlers: Handlers = {
 
   resend_verification: (deps, user) => onboarding.resendVerification(deps, user),
 
+  set_gender: (deps, user, input) => onboarding.setGender(deps, user, input),
+
   async set_interests(deps, user, input) {
     const result = await onboarding.setInterests(deps, user, input);
     if (!result.ok || !result.onboardingJustCompleted) return result;

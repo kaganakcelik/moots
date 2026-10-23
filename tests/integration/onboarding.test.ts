@@ -4,6 +4,7 @@ import {
   confirmVerification,
   resendVerification,
   setInterests,
+  setGender,
   setName,
   submitEmail,
 } from '../../src/app/onboarding.js';
@@ -27,10 +28,17 @@ describe('onboarding', () => {
     expect(user).toMatchObject({ phone: PHONE, firstName: null, onboardingStep: 'awaiting_name' });
   });
 
-  it('walks name -> interests -> active, with no email asked', async () => {
+  it('walks name -> gender -> interests -> active, with no email asked', async () => {
     expect(await setName(app.deps, user, 'kagan akcelik')).toEqual({
       ok: true,
       firstName: 'Kagan',
+    });
+    expect((await reload()).onboardingStep).toBe('awaiting_gender');
+
+    expect(await setGender(app.deps, user, { gender: 'female', preference: 'same' })).toEqual({
+      ok: true,
+      gender: 'female',
+      preference: 'same',
     });
     expect((await reload()).onboardingStep).toBe('awaiting_interests');
 
@@ -65,10 +73,18 @@ describe('onboarding', () => {
     });
     expect(await reload()).toMatchObject({
       email: 'ka123@my.utexas.edu',
-      onboardingStep: 'awaiting_interests',
+      onboardingStep: 'awaiting_gender',
     });
     expect(user.emailVerifiedAt).not.toBeNull();
     expect(app.messaging.lastTextTo(PHONE)).toBe("verified, you're all set.");
+  });
+
+  it('keeps other and rather-not-say mixed, whatever preference is given', async () => {
+    for (const gender of ['other', 'undisclosed'] as const) {
+      expect(await setGender(app.deps, user, { gender, preference: 'same' })).toMatchObject({
+        preference: 'any',
+      });
+    }
   });
 
   it('refuses a non-UT address and sends nothing', async () => {

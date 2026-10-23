@@ -102,6 +102,11 @@ export async function buildState(deps: Deps, user: User): Promise<Record<string,
       email_awaiting_verification: user.emailVerifiedAt
         ? null
         : (pendingVerification?.email ?? null),
+      // Theirs only, never to be mentioned to anyone else. Null: not asked yet.
+      gender: user.gender,
+      // same: only their own gender is invited to their games, and they only
+      // get same-gender invites. any: mixed.
+      gender_preference: user.genderPreference,
       // Broad categories they picked: sports, hanging_out, studying, other.
       interests: interests.categories,
       other_interests: interests.other,

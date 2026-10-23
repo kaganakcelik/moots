@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { buildState } from '../../src/app/agentContext.js';
-import { confirmVerification, setName, submitEmail } from '../../src/app/onboarding.js';
+import { confirmVerification, setGender, setName, submitEmail } from '../../src/app/onboarding.js';
 import { createRequest } from '../../src/app/requests.js';
 import { createToolExecutor } from '../../src/app/tools.js';
 import type { User } from '../../src/domain/types.js';
@@ -21,6 +21,7 @@ describe('a request made before signing up', () => {
   /** Takes the user from a bare record to the interests question. */
   const upToInterests = async () => {
     await setName(app.deps, await reload(), 'jordan');
+    await setGender(app.deps, await reload(), { gender: 'male', preference: 'any' });
     await submitEmail(app.deps, await reload(), 'jordan@utexas.edu');
     await confirmVerification(app.deps, app.email.lastTokenFor('jordan@utexas.edu')!);
     await reload();
