@@ -53,7 +53,7 @@ A sender is identified by `sender.id`, the handle Apple reports. Usually that's 
 
 ### Polls
 
-The signup interests question is a native iMessage poll, sent with the SDK's `poll(title, options)`. Taps come back on the stream as `poll_option` messages: the option's title, `selected` true or false, and `pollMessageGuid`, the poll's message id, which moots stores to ignore taps on any other poll. There is no "done": a person can tap and untap freely, so moots waits 30 seconds after the last tap.
+The signup interests question is a native iMessage poll, sent with the SDK's `poll(title, options)`. Taps come back on the stream as `poll_option` messages: the option's title, `selected` true or false, and `pollMessageGuid`, the poll's message id, which moots stores to ignore taps on any other poll. There is no "done": a person can tap and untap freely. moots saves 4 seconds after the first tap, shows the typing bubble meanwhile, and lets later taps update the answer. Waiting 30 seconds after the last tap, as first built, made people think nothing happened.
 
 Needs SDK 12.13.0 or later. On 12.10.1 every vote was dropped with a parse error, because Photon sends vote events without the poll's title. What phones without iMessage polls (older iOS, Android) show is not yet confirmed.
 

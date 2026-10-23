@@ -6,7 +6,7 @@ import type { User } from '../../src/domain/types.js';
 import { createTestApp, MINUTE, type TestApp } from '../helpers.js';
 
 const PHONE = '+15125550100';
-const SETTLE = 30_000;
+const SETTLE = 4_000;
 
 describe('the signup polls', () => {
   let app: TestApp;
@@ -141,16 +141,58 @@ describe('the signup polls', () => {
     expect(app.messaging.lastTextTo(PHONE)).toBe(copy.USAGE_EXAMPLE);
   });
 
-  it('waits for the last tap, however spread out', async () => {
+  it('moves on 4 seconds after the first tap, counting taps in between, and later ones too', async () => {
     const poll = await signUp();
     await tap(poll.id, 'sports');
-    await app.advance(SETTLE - 5000);
+    await app.advance(2000);
     await tap(poll.id, 'studying');
-    await app.advance(SETTLE - 5000);
-    expect((await user()).onboardingStep).toBe('awaiting_interests');
-    await app.advance(10_000);
+    await app.advance(2500);
     expect((await user()).onboardingStep).toBe('active');
-    expect(app.messaging.textsTo(PHONE).filter((t) => t === copy.USAGE_EXAMPLE)).toHaveLength(1);
+    expect((await app.deps.store.users.getInterests((await user()).id)).categories).toEqual([
+      'sports',
+      'studying',
+    ]);
+    const sent = app.messaging.texts.length;
+
+    // A tap after signup finished still counts, quietly.
+    await app.advance(10_000);
+    await tap(poll.id, 'hanging out');
+    await app.advance(SETTLE + 500);
+    expect((await app.deps.store.users.getInterests((await user()).id)).categories).toEqual([
+      'sports',
+      'hanging_out',
+      'studying',
+    ]);
+    expect(app.messaging.texts).toHaveLength(sent);
+  });
+
+  it('keeps the gender option still checked when another is untapped', async () => {
+    await app.text(PHONE, 'kagan');
+    const genderPoll = app.messaging.lastPollTo(PHONE)!;
+    // What a real tester did: three taps, then untapping both female options.
+    await tap(genderPoll.id, 'female, girls only');
+    await tap(genderPoll.id, 'male, anyone');
+    await tap(genderPoll.id, 'female, anyone');
+    await tap(genderPoll.id, 'female, girls only', false);
+    await tap(genderPoll.id, 'female, anyone', false);
+    await app.advance(SETTLE + 500);
+    expect(await user()).toMatchObject({ gender: 'male', genderPreference: 'any' });
+  });
+
+  it('shows the typing bubble after the first tap', async () => {
+    await app.text(PHONE, 'kagan');
+    app.messaging.typing.length = 0;
+    await tap(app.messaging.lastPollTo(PHONE)!.id, 'male, anyone');
+    expect(app.messaging.typing[0]).toEqual({ to: PHONE, typing: true });
+  });
+
+  it('saves pending taps before the AI handles a typed text', async () => {
+    await app.text(PHONE, 'kagan');
+    await tap(app.messaging.lastPollTo(PHONE)!.id, 'female, anyone');
+    // Typed before the 4 seconds are up: the tap is saved first.
+    await app.text(PHONE, 'hello?');
+    expect(await user()).toMatchObject({ gender: 'female', onboardingStep: 'awaiting_interests' });
+    expect(app.messaging.lastPollTo(PHONE)!.title).toBe(copy.POLL_TITLE);
   });
 
   it('asks what "other" is, after the usage example', async () => {

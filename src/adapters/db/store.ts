@@ -597,6 +597,15 @@ function jobStore(db: Db): JobStore {
         .where(eq(jobs.id, id));
     },
 
+    async hasPending(kind, lockKey) {
+      const rows = await db
+        .select({ id: jobs.id })
+        .from(jobs)
+        .where(and(pending, eq(jobs.kind, kind), eq(jobs.lockKey, lockKey)))
+        .limit(1);
+      return rows.length > 0;
+    },
+
     async cancel(kind, lockKey, at) {
       const rows = await db
         .update(jobs)

@@ -14,7 +14,7 @@ import type { Deps } from './deps.js';
 import { conversationLock, JOB_KINDS, type InboundPayload } from './jobs.js';
 import { optBackIn, optOut } from './onboarding.js';
 import { sendText } from './outbox.js';
-import { recordPollVote, sendSignupPollIfDue } from './signupPolls.js';
+import { flushPendingPolls, recordPollVote, sendSignupPollIfDue } from './signupPolls.js';
 import { createToolExecutor } from './tools.js';
 
 /**
@@ -220,6 +220,11 @@ export async function handleInbound(deps: Deps, event: InboundPayload): Promise<
     }
     return;
   }
+
+  // Taps still waiting on their few-second timer are saved first, so the AI
+  // sees what they tapped and does not ask again.
+  await flushPendingPolls(deps, user);
+  user = (await store.users.findById(user.id)) ?? user;
 
   // Texting again after opting out is how a user comes back. The AI is told,
   // or it reads its own "you won't hear from me again" and acts on that.

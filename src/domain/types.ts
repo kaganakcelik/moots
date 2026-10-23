@@ -77,8 +77,8 @@ export interface User {
   gender: Gender | null;
   genderPreference: GenderPreference | null;
   genderPollId: string | null;
-  /** The option last tapped in the gender poll, saved after a pause. */
-  genderPollChoice: string | null;
+  /** Gender poll options selected now, oldest tap first; the newest is the answer. */
+  genderPollSelected: string[] | null;
   createdAt: Date;
 }
 

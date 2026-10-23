@@ -75,10 +75,12 @@ export const DEFAULT_SETTINGS = {
   nameChangeCooldownMs: 7 * 24 * HOUR,
 
   /**
-   * How long after the last tap on the interests poll before the choices are
-   * saved and signup finishes. Taps arrive one by one with no "done" button.
+   * How long after the first tap on a signup poll its answer is saved and
+   * signup moves on. Taps arrive one by one with no "done" button; later taps
+   * are not waited for but still count (they update the answer quietly). At
+   * 30 seconds after the last tap, people thought the poll was broken.
    */
-  pollSettleMs: 30_000,
+  pollSettleMs: 4_000,
 
   /** Longest timed restriction the team can set; longer means "until lifted". */
   maxRestrictionDays: 365,

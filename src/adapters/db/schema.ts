@@ -72,9 +72,10 @@ export const users = pgTable('users', {
   // Never shown to anyone; only decides who is invited (domain/gender.ts).
   gender: text('gender').$type<Gender>(),
   genderPreference: text('gender_preference').$type<GenderPreference>(),
-  // The signup gender poll's message id, and the option last tapped in it.
+  // The signup gender poll's message id, and the options selected in it now,
+  // oldest tap first: the answer is the newest one still selected.
   genderPollId: text('gender_poll_id'),
-  genderPollChoice: text('gender_poll_choice'),
+  genderPollSelected: jsonb('gender_poll_selected').$type<string[]>(),
   createdAt: instant('created_at').notNull(),
 });
 

@@ -56,7 +56,7 @@ export interface UserStore {
         | 'gender'
         | 'genderPreference'
         | 'genderPollId'
-        | 'genderPollChoice'
+        | 'genderPollSelected'
       >
     >,
   ): Promise<User>;
@@ -261,6 +261,8 @@ export interface JobStore {
   complete(id: string, at: Date): Promise<void>;
   /** Records a failure. With `retryAt` the job runs again; without, it is marked failed. */
   fail(id: string, error: string, retryAt: Date | null, at: Date): Promise<void>;
+  /** True if a job of this kind is waiting to run for this lock key. */
+  hasPending(kind: string, lockKey: string): Promise<boolean>;
   /** Cancels pending jobs of one kind for one lock key. Returns how many. */
   cancel(kind: string, lockKey: string, at: Date): Promise<number>;
   /** Moves a claimed job to a later time without counting it as a failure. */

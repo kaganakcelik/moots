@@ -4,7 +4,7 @@
 
 ## Decision
 
-At signup, right after someone gives their name, code sends a native iMessage poll: **sports, hanging out, studying, other**. People tap any number of options. Taps arrive one at a time (selected or unselected, no "done" button), so each tap updates `users.poll_choices` and restarts a 30-second timer (`pollSettleMs`). When it fires, the choices are saved, signup finishes and the usage example goes out, all without the AI. Picking "other" also asks what it is. Anyone who types instead gets the same result through the AI and `set_interests`.
+At signup, right after someone gives their name, code sends a native iMessage poll: **sports, hanging out, studying, other**. People tap any number of options. Taps arrive one at a time (selected or unselected, no "done" button), so each tap updates `users.poll_choices`, and the first starts a 4-second timer (`pollSettleMs`; first built as 30 seconds after the last tap, which felt broken). When it fires, the choices are saved, signup finishes and the usage example goes out, all without the AI. Picking "other" also asks what it is. Anyone who types instead gets the same result through the AI and `set_interests`.
 
 Interests are stored as those four categories, not specific activities. Requests stay specific ("hoops at greg"); every activity belongs to one category (`src/domain/activities.ts`), and people who picked a request's category are its matches and get round 1. A yes to a "try it" invite adds the category. Existing interests were converted by migration 0014 (basketball becomes sports, food becomes hanging out).
 
