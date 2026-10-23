@@ -276,7 +276,7 @@ export const CASES: EvalCase[] = [
       (o) => (/email/i.test(o.messages.join(' ')) ? ['asked for an email at signup'] : []),
       // The gender question goes out as written, one option per line.
       (o) =>
-        /\nmale\nfemale\nother\nrather not say/.test(o.messages.join('\n'))
+        /\n- male\n- female\n- other\n- rather not say/.test(o.messages.join('\n'))
           ? []
           : ['gender question not sent as written'],
       level(1, 2),
@@ -368,7 +368,7 @@ export const CASES: EvalCase[] = [
     check: all(
       mustCall('set_gender', (i) => (i.gender === 'male' ? null : 'wrong gender')),
       (o) =>
-        /would you rather do stuff with:\njust guys\nanyone/.test(o.messages.join('\n'))
+        /would you rather do stuff with:\n- just guys\n- anyone/.test(o.messages.join('\n'))
           ? []
           : ['preference question not sent as written'],
     ),

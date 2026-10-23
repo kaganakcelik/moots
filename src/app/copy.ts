@@ -48,12 +48,12 @@ export function verifiedAskingAround(
  * the AI sends this text as written. Never shown to anyone else.
  */
 export function genderQuestion(firstName: string): string {
-  return `nice to meet you ${firstName.toLowerCase()}. what's your gender?\nmale\nfemale\nother\nrather not say`;
+  return `nice to meet you ${firstName.toLowerCase()}. text me your gender:\n- male\n- female\n- other\n- rather not say`;
 }
 
 /** Asked only of people who said male or female. */
 export function genderPreferenceQuestion(gender: 'male' | 'female'): string {
-  return `would you rather do stuff with:\njust ${gender === 'male' ? 'guys' : 'girls'}\nanyone`;
+  return `would you rather do stuff with:\n- just ${gender === 'male' ? 'guys' : 'girls'}\n- anyone`;
 }
 
 /** The interests poll, sent once the gender questions are answered. */

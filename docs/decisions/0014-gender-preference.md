@@ -18,7 +18,7 @@ Users who signed up before this have no answer and count as fine with mixed. Ask
 
 ## Update 2026-10-24: asked in text, as two questions
 
-The poll is gone. iMessage polls cannot be limited to one answer, and people tapped several options. Now, right after the name, the AI sends a fixed question with each option on its own line ("what's your gender?" male / female / other / rather not say). Male or female get a second one ("would you rather do stuff with:" just guys or just girls / anyone); other and rather not say skip it and count as anyone. A new step, `awaiting_gender_preference`, sits between them. Matching is unchanged.
+The poll is gone. iMessage polls cannot be limited to one answer, and people tapped several options. Now, right after the name, the AI sends a fixed question with each option on its own line ("text me your gender:" then - male / - female / - other / - rather not say). Male or female get a second one ("would you rather do stuff with:" just guys or just girls / anyone); other and rather not say skip it and count as anyone. A new step, `awaiting_gender_preference`, sits between them. Matching is unchanged.
 
 ## Why
 

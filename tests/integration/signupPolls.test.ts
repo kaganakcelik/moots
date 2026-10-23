@@ -76,7 +76,7 @@ describe('signup questions after the name', () => {
   it('asks gender in text after the name, one option per line, with no poll yet', async () => {
     await app.text(PHONE, 'kagan');
     expect(app.messaging.lastTextTo(PHONE)).toBe(
-      "nice to meet you kagan. what's your gender?\nmale\nfemale\nother\nrather not say",
+      'nice to meet you kagan. text me your gender:\n- male\n- female\n- other\n- rather not say',
     );
     expect(app.messaging.polls).toHaveLength(0);
   });
@@ -85,7 +85,7 @@ describe('signup questions after the name', () => {
     await app.text(PHONE, 'kagan');
     await app.text(PHONE, 'girl');
     expect(app.messaging.lastTextTo(PHONE)).toBe(
-      'would you rather do stuff with:\njust girls\nanyone',
+      'would you rather do stuff with:\n- just girls\n- anyone',
     );
     expect(app.messaging.polls).toHaveLength(0);
 
