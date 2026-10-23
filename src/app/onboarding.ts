@@ -261,25 +261,50 @@ async function carryOutHeldAction(
   );
 }
 
+export type SetGenderResult = {
+  ok: true;
+  gender: Gender;
+  /** Null when they still need to say: male or female with no preference yet. */
+  preference: GenderPreference | null;
+  /** True when the next question is whether they want just their own gender. */
+  askPreference: boolean;
+};
+
 /**
- * Saves someone's gender and whether they want to meet only their own gender.
- * Other and rather-not-say are always mixed. During signup this moves them on
- * to the interests question. It is never shown to anyone.
+ * Saves someone's gender and, if given, whether they want just their own
+ * gender or anyone. Other and rather-not-say are always "anyone" and are not
+ * asked. During signup, male or female with no preference moves them to the
+ * preference question; anything complete moves them on to interests. Never
+ * shown to anyone.
  */
 export async function setGender(
   deps: Deps,
   user: User,
-  input: { gender: Gender; preference: GenderPreference | null },
-): Promise<{ ok: true; gender: Gender; preference: GenderPreference }> {
-  const preference = effectivePreference(input.gender, input.preference);
+  input: { gender: Gender; preference?: GenderPreference | null },
+): Promise<SetGenderResult> {
+  const binary = input.gender === 'male' || input.gender === 'female';
+  const preference = binary ? (input.preference ?? null) : effectivePreference(input.gender, null);
+  const inGenderSteps =
+    user.onboardingStep === 'awaiting_gender' ||
+    user.onboardingStep === 'awaiting_gender_preference';
+  const askPreference = preference === null;
   await deps.store.users.update(user.id, {
     gender: input.gender,
     genderPreference: preference,
-    ...(user.onboardingStep === 'awaiting_gender'
-      ? { onboardingStep: 'awaiting_interests' as const }
+    ...(inGenderSteps
+      ? {
+          onboardingStep: askPreference
+            ? ('awaiting_gender_preference' as const)
+            : ('awaiting_interests' as const),
+        }
       : {}),
   });
-  return { ok: true, gender: input.gender, preference };
+  return {
+    ok: true,
+    gender: input.gender,
+    preference,
+    askPreference: askPreference && inGenderSteps,
+  };
 }
 
 export type SetInterestsResult =

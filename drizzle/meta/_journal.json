@@ -127,6 +127,13 @@
       "when": 1792797958575,
       "tag": "0017_drop_gender_poll_choice",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1792798632389,
+      "tag": "0018_drop_gender_poll",
+      "breakpoints": true
     }
   ]
 }

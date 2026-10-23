@@ -31,12 +31,15 @@ export const TOOLS = {
   },
   set_gender: {
     description:
-      'Save their gender and whether they only want to meet up with their own gender. Use when they type it instead of tapping the poll ("girl, prefer girls", "guy, doesnt matter", "rather not say"), or later to change it ("actually girls only"). Other and rather not say are always mixed. It is never shown to anyone; it only decides who is invited.',
+      'Save their gender and, for male or female, whether they want to do stuff with just their own gender or anyone ("girl", "just girls", "guy, anyone", "rather not say"). Also for changing it later ("actually just girls"). When answering the preference question, pass the gender already in their profile. Other and rather not say are always anyone and are not asked. It is never shown to anyone; it only decides who is invited.',
     input: z.object({
       gender: z.enum(GENDERS).describe('undisclosed for "rather not say".'),
       preference: z
         .enum(GENDER_PREFERENCES)
-        .describe('same: only their own gender. any: doesnt matter. Use any if they did not say.'),
+        .nullable()
+        .describe(
+          'For male or female: same for "just guys" / "just girls", any for "anyone". Null if they have not said yet; code then asks.',
+        ),
     }),
   },
   set_interests: {

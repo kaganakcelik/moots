@@ -61,6 +61,7 @@ export interface PageContext {
 const STEP_LABELS: Record<OnboardingStep, string> = {
   awaiting_name: 'needs name',
   awaiting_gender: 'needs gender',
+  awaiting_gender_preference: 'needs preference',
   awaiting_interests: 'needs interests',
   active: 'active',
 };

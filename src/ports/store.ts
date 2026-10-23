@@ -55,8 +55,6 @@ export interface UserStore {
         | 'pollChoices'
         | 'gender'
         | 'genderPreference'
-        | 'genderPollId'
-        | 'genderPollSelected'
       >
     >,
   ): Promise<User>;

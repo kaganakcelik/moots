@@ -44,7 +44,7 @@ describe('conversation', () => {
 
     await app.text(PHONE, 'im kagan, kagan@gmail.com');
 
-    expect(results[0]).toEqual({ ok: true, firstName: 'Kagan' });
+    expect(results[0]).toMatchObject({ ok: true, firstName: 'Kagan' });
     expect(results[1]).toEqual({ ok: false, reason: 'not_ut' });
     expect(results[2]).toMatchObject({ ok: false, reason: 'invalid_input' });
     expect(results[3]).toEqual({ ok: false, reason: 'unknown_tool' });

@@ -20,6 +20,7 @@ import type { Deps } from './deps.js';
 export const ONBOARDING_STEPS: readonly OnboardingStep[] = [
   'awaiting_name',
   'awaiting_gender',
+  'awaiting_gender_preference',
   'awaiting_interests',
   'active',
 ];

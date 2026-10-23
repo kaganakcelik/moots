@@ -8,20 +8,37 @@ import { createTestApp, MINUTE, type TestApp } from '../helpers.js';
 const PHONE = '+15125550100';
 const SETTLE = 4_000;
 
-describe('the signup polls', () => {
+describe('signup questions after the name', () => {
   let app: TestApp;
   let turns: number;
 
   beforeEach(async () => {
     app = await createTestApp();
     turns = 0;
-    // Plays the AI: saves a name when there is no name yet, otherwise just replies.
+    // Plays the AI through signup: name, gender, preference, as the prompt says.
     app.agent.script = async (turn, tool) => {
       turns++;
-      const profile = turn.state.profile as { first_name: string | null };
+      const profile = turn.state.profile as {
+        first_name: string | null;
+        onboarding_step: string;
+        gender: string | null;
+      };
+      const text = turn.trigger.kind === 'inbound' ? turn.trigger.text : '';
       if (!profile.first_name && turn.trigger.kind === 'inbound') {
-        await tool('set_name', { first_name: turn.trigger.text });
-        return { messages: ['nice to meet you. tap what you’re down for below'], followUpLevel: 1 };
+        const r = (await tool('set_name', { first_name: text })) as { gender_question: string };
+        return { messages: [r.gender_question], followUpLevel: 1 };
+      }
+      if (profile.onboarding_step === 'awaiting_gender') {
+        const gender = /rather/.test(text) ? 'undisclosed' : /girl/.test(text) ? 'female' : 'male';
+        const r = (await tool('set_gender', { gender, preference: null })) as {
+          preference_question?: string;
+        };
+        return { messages: [r.preference_question ?? 'got it. tap below'], followUpLevel: 1 };
+      }
+      if (profile.onboarding_step === 'awaiting_gender_preference') {
+        const preference = /just/.test(text) ? 'same' : 'any';
+        await tool('set_gender', { gender: profile.gender, preference });
+        return { messages: ['got it. tap below'], followUpLevel: 1 };
       }
       return { messages: ['ok'], followUpLevel: 0 };
     };
@@ -29,13 +46,12 @@ describe('the signup polls', () => {
   afterEach(() => app.close());
 
   const user = async (): Promise<User> => (await app.deps.store.users.findByPhone(PHONE))!;
-  /** Name, then the gender poll answered; returns the interests poll that follows. */
+  /** Name and gender questions answered in text; returns the interests poll that follows. */
   const signUp = async () => {
     // The stand-in AI takes a first text with no name yet as the name.
     await app.text(PHONE, 'kagan');
-    const genderPoll = app.messaging.lastPollTo(PHONE)!;
-    await tap(genderPoll.id, 'male, anyone');
-    await app.advance(SETTLE + 1000);
+    await app.text(PHONE, 'male');
+    await app.text(PHONE, 'anyone');
     return app.messaging.lastPollTo(PHONE)!;
   };
   /** Delivers one tap on a poll, as Photon reports it, and runs what it sets off. */
@@ -57,68 +73,40 @@ describe('the signup polls', () => {
     await app.worker.runUntilIdle();
   };
 
-  it('asks who they want to meet right after the reply to their name, once', async () => {
+  it('asks gender in text after the name, one option per line, with no poll yet', async () => {
     await app.text(PHONE, 'kagan');
-    expect(app.messaging.polls).toHaveLength(1);
-    expect(app.messaging.lastPollTo(PHONE)).toMatchObject({
-      title: copy.GENDER_POLL_TITLE,
-      options: [
-        'male, anyone',
-        'male, guys only',
-        'female, anyone',
-        'female, girls only',
-        'other / rather not say',
-      ],
-    });
-    const history = await app.deps.store.messages.recent((await user()).id, 10);
-    expect(history.at(-1)!.body).toContain('(poll)');
-    expect(history.at(-2)!.body).toContain('nice to meet you');
-
-    await app.text(PHONE, 'wait what is this');
-    expect(app.messaging.polls).toHaveLength(1);
+    expect(app.messaging.lastTextTo(PHONE)).toBe(
+      "nice to meet you kagan. what's your gender?\nmale\nfemale\nother\nrather not say",
+    );
+    expect(app.messaging.polls).toHaveLength(0);
   });
 
-  it('saves the last gender option tapped, then sends the interests poll', async () => {
+  it('asks a girl whether just girls or anyone, then sends the interests poll', async () => {
     await app.text(PHONE, 'kagan');
-    const genderPoll = app.messaging.lastPollTo(PHONE)!;
-    await tap(genderPoll.id, 'male, anyone');
-    await tap(genderPoll.id, 'female, girls only');
-    await app.advance(SETTLE + 1000);
+    await app.text(PHONE, 'girl');
+    expect(app.messaging.lastTextTo(PHONE)).toBe(
+      'would you rather do stuff with:\njust girls\nanyone',
+    );
+    expect(app.messaging.polls).toHaveLength(0);
 
+    await app.text(PHONE, 'just girls');
     expect(await user()).toMatchObject({
       gender: 'female',
       genderPreference: 'same',
       onboardingStep: 'awaiting_interests',
     });
-    expect(app.messaging.lastTextTo(PHONE)).toBe(copy.INTERESTS_LEAD_IN);
-    expect(app.messaging.lastPollTo(PHONE)).toMatchObject({
-      title: copy.POLL_TITLE,
-      options: ['sports', 'hanging out', 'studying', 'other'],
+    expect(app.messaging.lastPollTo(PHONE)!.title).toBe(copy.POLL_TITLE);
+  });
+
+  it('skips the second question for rather not say, and counts it as anyone', async () => {
+    await app.text(PHONE, 'kagan');
+    await app.text(PHONE, 'rather not say');
+    expect(await user()).toMatchObject({
+      gender: 'undisclosed',
+      genderPreference: 'any',
+      onboardingStep: 'awaiting_interests',
     });
-  });
-
-  it('waits when the gender option is untapped, and saves "rather not say" as mixed', async () => {
-    await app.text(PHONE, 'kagan');
-    const genderPoll = app.messaging.lastPollTo(PHONE)!;
-    await tap(genderPoll.id, 'female, anyone');
-    await tap(genderPoll.id, 'female, anyone', false);
-    await app.advance(SETTLE + 1000);
-    expect((await user()).onboardingStep).toBe('awaiting_gender');
-
-    await tap(genderPoll.id, 'other / rather not say');
-    await app.advance(SETTLE + 1000);
-    expect(await user()).toMatchObject({ gender: 'undisclosed', genderPreference: 'any' });
-  });
-
-  it('sends the interests poll after a typed gender answer too', async () => {
-    app.agent.script = async (turn, tool) => {
-      const profile = turn.state.profile as { first_name: string | null };
-      if (!profile.first_name) await tool('set_name', { first_name: 'Kagan' });
-      else await tool('set_gender', { gender: 'male', preference: 'any' });
-      return { messages: ['ok'], followUpLevel: 0 };
-    };
-    await app.text(PHONE, 'kagan');
-    await app.text(PHONE, 'guy, doesnt matter');
+    expect(app.messaging.textsTo(PHONE).join(' ')).not.toContain('would you rather');
     expect(app.messaging.lastPollTo(PHONE)!.title).toBe(copy.POLL_TITLE);
   });
 
@@ -166,33 +154,19 @@ describe('the signup polls', () => {
     expect(app.messaging.texts).toHaveLength(sent);
   });
 
-  it('keeps the gender option still checked when another is untapped', async () => {
-    await app.text(PHONE, 'kagan');
-    const genderPoll = app.messaging.lastPollTo(PHONE)!;
-    // What a real tester did: three taps, then untapping both female options.
-    await tap(genderPoll.id, 'female, girls only');
-    await tap(genderPoll.id, 'male, anyone');
-    await tap(genderPoll.id, 'female, anyone');
-    await tap(genderPoll.id, 'female, girls only', false);
-    await tap(genderPoll.id, 'female, anyone', false);
-    await app.advance(SETTLE + 500);
-    expect(await user()).toMatchObject({ gender: 'male', genderPreference: 'any' });
-  });
-
   it('shows the typing bubble after the first tap', async () => {
-    await app.text(PHONE, 'kagan');
+    const poll = await signUp();
     app.messaging.typing.length = 0;
-    await tap(app.messaging.lastPollTo(PHONE)!.id, 'male, anyone');
+    await tap(poll.id, 'sports');
     expect(app.messaging.typing[0]).toEqual({ to: PHONE, typing: true });
   });
 
   it('saves pending taps before the AI handles a typed text', async () => {
-    await app.text(PHONE, 'kagan');
-    await tap(app.messaging.lastPollTo(PHONE)!.id, 'female, anyone');
+    const poll = await signUp();
+    await tap(poll.id, 'sports');
     // Typed before the 4 seconds are up: the tap is saved first.
     await app.text(PHONE, 'hello?');
-    expect(await user()).toMatchObject({ gender: 'female', onboardingStep: 'awaiting_interests' });
-    expect(app.messaging.lastPollTo(PHONE)!.title).toBe(copy.POLL_TITLE);
+    expect((await user()).onboardingStep).toBe('active');
   });
 
   it('asks what "other" is, after the usage example', async () => {

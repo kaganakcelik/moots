@@ -43,14 +43,20 @@ export function verifiedAskingAround(
   return `verified. ${start} for ${what} at ${location}, ${when}.`;
 }
 
-/** The gender poll sent right after someone gives their name. Never shown to anyone else. */
-export const GENDER_POLL_TITLE = 'who do you want to meet up with?';
+/**
+ * Asked right after someone gives their name. Each option on its own line;
+ * the AI sends this text as written. Never shown to anyone else.
+ */
+export function genderQuestion(firstName: string): string {
+  return `nice to meet you ${firstName.toLowerCase()}. what's your gender?\nmale\nfemale\nother\nrather not say`;
+}
 
-/** Sent once the gender poll is answered, right above the interests poll. */
-export const INTERESTS_LEAD_IN =
-  'got it. last one: what are you down for? tap all that apply, or just text me';
+/** Asked only of people who said male or female. */
+export function genderPreferenceQuestion(gender: 'male' | 'female'): string {
+  return `would you rather do stuff with:\njust ${gender === 'male' ? 'guys' : 'girls'}\nanyone`;
+}
 
-/** The interests poll, sent once the gender poll is answered. */
+/** The interests poll, sent once the gender questions are answered. */
 export const POLL_TITLE = 'what are you down for?';
 
 /** Sent after the poll settles when they picked "other" and have not said what it is. */

@@ -35,11 +35,15 @@ describe('onboarding', () => {
     });
     expect((await reload()).onboardingStep).toBe('awaiting_gender');
 
-    expect(await setGender(app.deps, user, { gender: 'female', preference: 'same' })).toEqual({
-      ok: true,
-      gender: 'female',
-      preference: 'same',
+    // Female with no preference yet: the preference question is next.
+    expect(await setGender(app.deps, user, { gender: 'female' })).toMatchObject({
+      askPreference: true,
     });
+    expect((await reload()).onboardingStep).toBe('awaiting_gender_preference');
+
+    expect(await setGender(app.deps, user, { gender: 'female', preference: 'same' })).toMatchObject(
+      { ok: true, gender: 'female', preference: 'same', askPreference: false },
+    );
     expect((await reload()).onboardingStep).toBe('awaiting_interests');
 
     expect(

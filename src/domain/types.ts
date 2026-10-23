@@ -13,7 +13,12 @@ import type { Gender, GenderPreference } from './gender.js';
  * done. Email verification is not a step: it is asked for the first time they
  * file a request or say yes to an invite (see `HeldAction`).
  */
-export type OnboardingStep = 'awaiting_name' | 'awaiting_gender' | 'awaiting_interests' | 'active';
+export type OnboardingStep =
+  | 'awaiting_name'
+  | 'awaiting_gender'
+  | 'awaiting_gender_preference'
+  | 'awaiting_interests'
+  | 'active';
 
 /**
  * What an unverified user tried to do, kept while they verify their email and
@@ -76,9 +81,6 @@ export interface User {
   /** Never shown to anyone; only decides who is invited. Null: not asked yet. */
   gender: Gender | null;
   genderPreference: GenderPreference | null;
-  genderPollId: string | null;
-  /** Gender poll options selected now, oldest tap first; the newest is the answer. */
-  genderPollSelected: string[] | null;
   createdAt: Date;
 }
 

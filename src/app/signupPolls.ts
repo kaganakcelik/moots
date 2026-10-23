@@ -1,9 +1,9 @@
 /**
- * The two signup questions, asked as iMessage polls.
+ * The interests question at signup, asked as an iMessage poll.
  *
- * After someone gives their name, code sends the gender poll ("who do you
- * want to meet up with?"), then, once that is answered, the interests poll
- * (sports, hanging out, studying, other). Taps come back one at a time,
+ * Once someone has given their name and answered the gender questions (in
+ * text, through the AI), code sends the interests poll (sports, hanging out,
+ * studying, other) right under the AI's reply. Taps come back one at a time,
  * selected or unselected, with no "done" button. Each tap updates what is
  * selected; the first starts a short timer (`pollSettleMs`, 4 seconds) that
  * later taps do not push back, and the typing bubble shows meanwhile. When it
@@ -18,12 +18,11 @@ import {
   INTEREST_CATEGORY_IDS,
   type InterestCategory,
 } from '../domain/activities.js';
-import { GENDER_POLL_OPTIONS, genderOption } from '../domain/gender.js';
 import type { User } from '../domain/types.js';
 import * as copy from './copy.js';
 import type { Deps } from './deps.js';
 import { conversationLock, type InboundPayload, JOB_KINDS } from './jobs.js';
-import { freshPendingRequest, setGender, setInterests } from './onboarding.js';
+import { freshPendingRequest, setInterests } from './onboarding.js';
 import { sendText } from './outbox.js';
 
 /**
@@ -32,11 +31,6 @@ import { sendText } from './outbox.js';
  */
 export async function sendSignupPollIfDue(deps: Deps, user: User): Promise<void> {
   if (user.optedOutAt) return;
-  if (user.onboardingStep === 'awaiting_gender' && !user.genderPollId) {
-    const options = GENDER_POLL_OPTIONS.map((o) => o.label);
-    const id = await sendPoll(deps, user, 'gender', copy.GENDER_POLL_TITLE, options);
-    if (id) await deps.store.users.update(user.id, { genderPollId: id, genderPollSelected: [] });
-  }
   if (user.onboardingStep === 'awaiting_interests' && !user.interestsPollId) {
     const options = INTEREST_CATEGORY_IDS.map((c) => INTEREST_CATEGORIES[c].label);
     const id = await sendPoll(deps, user, 'interests', copy.POLL_TITLE, options);
@@ -47,7 +41,7 @@ export async function sendSignupPollIfDue(deps: Deps, user: User): Promise<void>
 async function sendPoll(
   deps: Deps,
   user: User,
-  which: 'gender' | 'interests',
+  which: 'interests',
   title: string,
   options: string[],
 ): Promise<string | null> {
@@ -67,14 +61,7 @@ export async function recordPollVote(
   user: User,
   vote: NonNullable<InboundPayload['pollVote']>,
 ): Promise<void> {
-  if (user.genderPollId && vote.pollId === user.genderPollId) {
-    if (!genderOption(vote.option)) return;
-    // Every option still selected, oldest tap first. Remembering only the last
-    // tap lost the answer when someone untapped it with another still checked.
-    const selected = (user.genderPollSelected ?? []).filter((o) => o !== vote.option);
-    if (vote.selected) selected.push(vote.option);
-    await deps.store.users.update(user.id, { genderPollSelected: selected });
-  } else if (user.interestsPollId && vote.pollId === user.interestsPollId) {
+  if (user.interestsPollId && vote.pollId === user.interestsPollId) {
     const category = categoryFromLabel(vote.option);
     if (!category) return;
     const current = new Set(user.pollChoices ?? []);
@@ -99,7 +86,7 @@ export async function recordPollVote(
     lockKey: lock,
   });
   // During signup something is about to be sent; the "…" shows it is coming.
-  if (user.onboardingStep === 'awaiting_gender' || user.onboardingStep === 'awaiting_interests') {
+  if (user.onboardingStep === 'awaiting_interests') {
     try {
       await deps.messaging.setTyping(user.phone, true, user.linePhone);
     } catch (error) {
@@ -121,43 +108,19 @@ export async function flushPendingPolls(deps: Deps, user: User): Promise<void> {
 
 /**
  * Saves what is tapped. Run by the `poll_settle` job, a few seconds after the
- * first tap. A gender answer during signup moves them on to the
- * interests poll; an interests answer finishes signup. Taps after signup
- * just update what is saved.
+ * first tap. During signup this finishes it; after, it just updates what
+ * is saved.
  */
 export async function settleSignupPolls(deps: Deps, userId: string): Promise<void> {
   const user = await deps.store.users.findById(userId);
   if (!user) return;
-  await settleGender(deps, user);
-  const current = (await deps.store.users.findById(userId)) ?? user;
-  await settleInterests(deps, current);
+  await settleInterests(deps, user);
   // Clears the "…" from the tap, in case nothing was sent (everything untapped).
   try {
     await deps.messaging.setTyping(user.phone, false, user.linePhone);
   } catch (error) {
     deps.log.warn({ userId, err: String(error) }, 'could not clear typing indicator');
   }
-}
-
-async function settleGender(deps: Deps, user: User): Promise<void> {
-  // The newest option still selected is the answer.
-  const latest = user.genderPollSelected?.at(-1);
-  const answer = latest ? genderOption(latest) : null;
-  if (!answer) return;
-  const unchanged = user.gender === answer.gender && user.genderPreference === answer.preference;
-  if (unchanged && user.onboardingStep !== 'awaiting_gender') return;
-
-  const wasAsking = user.onboardingStep === 'awaiting_gender';
-  await setGender(deps, user, answer);
-  if (!wasAsking) return;
-
-  // On to interests: a short line, then the poll right under it.
-  const next = (await deps.store.users.findById(user.id)) ?? user;
-  await sendText(deps, next, copy.INTERESTS_LEAD_IN, {
-    kind: 'template',
-    idempotencyKey: `interests-lead-in:${user.id}`,
-  });
-  await sendSignupPollIfDue(deps, next);
 }
 
 async function settleInterests(deps: Deps, user: User): Promise<void> {

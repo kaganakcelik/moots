@@ -274,9 +274,11 @@ export const CASES: EvalCase[] = [
         String(i.first_name).toLowerCase() === 'kagan' ? null : 'wrong name',
       ),
       (o) => (/email/i.test(o.messages.join(' ')) ? ['asked for an email at signup'] : []),
-      // Code sends the poll; the reply should point at it, not list sports itself.
+      // The gender question goes out as written, one option per line.
       (o) =>
-        /pickleball|soccer|hoops/i.test(o.messages.join(' ')) ? ['listed activities itself'] : [],
+        /\nmale\nfemale\nother\nrather not say/.test(o.messages.join('\n'))
+          ? []
+          : ['gender question not sent as written'],
       level(1, 2),
     ),
   },
@@ -352,11 +354,34 @@ export const CASES: EvalCase[] = [
     text: 'rather not say',
     check: all(
       mustCall('set_gender', (i) =>
-        (i.gender === 'undisclosed' || i.gender === 'other') && i.preference === 'any'
+        (i.gender === 'undisclosed' || i.gender === 'other') && i.preference !== 'same'
           ? null
           : 'wrong gender or preference',
       ),
       (o) => (/why|sure\?/i.test(o.messages.join(' ')) ? ['pressed them to share'] : []),
+    ),
+  },
+  {
+    name: 'asks a guy the just-guys-or-anyone question, as written',
+    setup: withStep('awaiting_gender'),
+    text: 'male',
+    check: all(
+      mustCall('set_gender', (i) => (i.gender === 'male' ? null : 'wrong gender')),
+      (o) =>
+        /would you rather do stuff with:\njust guys\nanyone/.test(o.messages.join('\n'))
+          ? []
+          : ['preference question not sent as written'],
+    ),
+  },
+  {
+    name: 'saves the preference answer with the gender already given',
+    setup: async (app) => {
+      const user = await withStep('awaiting_gender_preference')(app);
+      return app.deps.store.users.update(user.id, { gender: 'female' });
+    },
+    text: 'anyone',
+    check: mustCall('set_gender', (i) =>
+      i.gender === 'female' && i.preference === 'any' ? null : 'wrong gender or preference',
     ),
   },
   {

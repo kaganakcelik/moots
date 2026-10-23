@@ -8,6 +8,7 @@
  * unchecked write.
  */
 import { categoryOf, INTEREST_CATEGORIES } from '../domain/activities.js';
+import * as copy from './copy.js';
 import { USAGE_EXAMPLE } from './copy.js';
 import type { Deps } from './deps.js';
 import * as onboarding from './onboarding.js';
@@ -21,13 +22,37 @@ type Handlers = {
 };
 
 const handlers: Handlers = {
-  set_name: (deps, user, input) => onboarding.setName(deps, user, input.first_name),
+  async set_name(deps, user, input) {
+    const result = await onboarding.setName(deps, user, input.first_name);
+    // The gender question is fixed text, one option per line, so it reads
+    // the same for everyone; a model left to word it merges the lines.
+    if (result.ok && user.onboardingStep === 'awaiting_name') {
+      return {
+        ...result,
+        instruction:
+          'Send gender_question below as your whole reply, exactly as written, keeping each option on its own line. Follow-up level 1.',
+        gender_question: copy.genderQuestion(result.firstName),
+      };
+    }
+    return result;
+  },
 
   submit_email: (deps, user, input) => onboarding.submitEmail(deps, user, input.email),
 
   resend_verification: (deps, user) => onboarding.resendVerification(deps, user),
 
-  set_gender: (deps, user, input) => onboarding.setGender(deps, user, input),
+  async set_gender(deps, user, input) {
+    const result = await onboarding.setGender(deps, user, input);
+    if (result.askPreference && (result.gender === 'male' || result.gender === 'female')) {
+      return {
+        ...result,
+        instruction:
+          'Send preference_question below as your whole reply, exactly as written, keeping each option on its own line. Follow-up level 1.',
+        preference_question: copy.genderPreferenceQuestion(result.gender),
+      };
+    }
+    return result;
+  },
 
   async set_interests(deps, user, input) {
     const result = await onboarding.setInterests(deps, user, input);
