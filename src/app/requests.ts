@@ -18,10 +18,16 @@ import {
   type RequestActivity,
 } from '../domain/activities.js';
 import { requestExpiry, selectWave } from '../domain/matching.js';
-import { requestOnlyGender } from '../domain/gender.js';
+import { canJoinGame, requestOnlyGender } from '../domain/gender.js';
 import { cleanRequestText } from '../domain/requestText.js';
 import { isRestricted } from '../domain/restriction.js';
-import { deferPastQuietHours, describeWhen, isQuietTime, type QuietHours } from '../domain/time.js';
+import {
+  deferPastQuietHours,
+  describeWhen,
+  isQuietTime,
+  isSameLocalDay,
+  type QuietHours,
+} from '../domain/time.js';
 import type { MeetupRequest, User } from '../domain/types.js';
 import * as copy from './copy.js';
 import type { Deps } from './deps.js';
@@ -74,7 +80,20 @@ export interface NewRequestInput {
   /** A specific game or event. Kept only for activities that take one. */
   event?: string | null;
   note?: string | null;
+  /**
+   * File it even if someone else already has the same activity going that
+   * day. Set once they have been offered that game and want their own.
+   */
+  fileAnyway?: boolean;
 }
+
+/** Someone else's open game, as offered to a person about to file the same thing. */
+export type SimilarGame = ReturnType<typeof summarizeRequest> & {
+  organizer: string;
+  spots_left: number;
+  /** They already have an unanswered invite to it. */
+  already_invited: boolean;
+};
 
 export type CreateRequestResult =
   | {
@@ -120,7 +139,14 @@ export type CreateRequestResult =
          * Their UT email is not verified yet. The plan passed every check and
          * is held; it is filed as soon as they verify. Nothing was sent.
          */
-        | 'verify_first';
+        | 'verify_first'
+        /**
+         * Someone else already has this activity going the same day with
+         * spots left. Nothing was filed. See `games`, earliest filed first.
+         */
+        | 'similar_game_open';
+      /** For similar_game_open: the games they could join instead. */
+      games?: SimilarGame[];
       /** For duplicate_request: the request they already have, as the AI sees requests. */
       existing?: ReturnType<typeof summarizeRequest> & { status: string };
       /** For not_allowed: activity, location, event or note. */
@@ -181,6 +207,20 @@ export async function createRequest(
       reason: 'duplicate_request',
       existing: { ...summarizeRequest(deps, repeat), status: repeat.status },
     };
+  }
+
+  // Two people asking for the same thing should end up in one game, not two
+  // half-empty ones: the later asker is offered the earlier one first.
+  if (!input.fileAnyway) {
+    const games = await findSimilarGames(deps, user, input.activity, input.startsAt, sameThing);
+    if (games.length > 0) {
+      // Kept so a "yeah" on their next text can still find these.
+      await store.users.update(user.id, {
+        offeredGameIds: games.map((g) => g.request_id),
+        offeredGamesAt: now,
+      });
+      return { ok: false, reason: 'similar_game_open', games };
+    }
   }
 
   // Checked before the content checks, which cost an AI call each.
@@ -271,10 +311,14 @@ export async function createRequest(
     createdAt: now,
   });
 
-  // A request saved during signup has now been filed (or replaced by this one).
-  if (user.pendingRequest) {
-    await store.users.update(user.id, { pendingRequest: null, pendingRequestAt: null });
-  }
+  // A request saved during signup has now been filed (or replaced by this
+  // one), and any games they were offered instead were turned down.
+  await store.users.update(user.id, {
+    pendingRequest: null,
+    pendingRequestAt: null,
+    offeredGameIds: null,
+    offeredGamesAt: null,
+  });
 
   const candidates = await store.invites.findCandidates(
     request.id,
@@ -306,6 +350,87 @@ export async function createRequest(
     status: 'open',
     invitesHeldUntil,
   };
+}
+
+/**
+ * Other people's open games for the same activity on the same local day as
+ * `startsAt`, that this user could join right now: not started, spots left,
+ * not one they are already in, and allowed by the gender rule. Earliest filed
+ * first, at most `similarGamesOffered`.
+ */
+async function findSimilarGames(
+  deps: Deps,
+  user: User,
+  activity: RequestActivity,
+  startsAt: Date,
+  sameThing: (r: MeetupRequest) => boolean,
+): Promise<SimilarGame[]> {
+  const { store, settings } = deps;
+  // A day either side covers the local day whatever the offset; the exact
+  // calendar-day check is below.
+  const nearby = await store.requests.listOpenForActivityStartingBetween(
+    activity,
+    new Date(startsAt.getTime() - DAY_MS),
+    new Date(startsAt.getTime() + DAY_MS),
+  );
+  const games: SimilarGame[] = [];
+  for (const request of nearby) {
+    if (games.length >= settings.similarGamesOffered) break;
+    if (!sameThing(request)) continue;
+    if (!isSameLocalDay(request.startsAt, startsAt, settings.timeZone)) continue;
+    const game = await joinableGame(deps, user, request);
+    if (game) games.push(game);
+  }
+  return games;
+}
+
+/**
+ * Someone else's game as offered to this user, or null if they could not join
+ * it right now: their own, started, not looking, full, one they are already
+ * in, kept from them by the gender rule, or organized by someone moots no
+ * longer texts.
+ */
+async function joinableGame(
+  deps: Deps,
+  user: User,
+  request: MeetupRequest,
+): Promise<SimilarGame | null> {
+  const { store } = deps;
+  const now = deps.clock.now();
+  if (request.requesterId === user.id || request.status !== 'open') return null;
+  if (request.startsAt.getTime() <= now.getTime()) return null;
+  if (!canJoinGame(request.onlyGender, user.gender, user.genderPreference)) return null;
+  const invites = await store.invites.listForRequest(request.id);
+  const mine = invites.find((i) => i.userId === user.id);
+  if (mine?.status === 'accepted') return null;
+  const spotsLeft = request.spots - invites.filter((i) => i.status === 'accepted').length;
+  if (spotsLeft <= 0) return null;
+  const organizer = await store.users.findById(request.requesterId);
+  if (!organizer || organizer.optedOutAt || isRestricted(organizer, now)) return null;
+  return {
+    ...summarizeRequest(deps, request),
+    organizer: organizer.firstName ?? 'someone',
+    spots_left: spotsLeft,
+    already_invited: mine?.status === 'sent',
+  };
+}
+
+/**
+ * The games this user was offered instead of filing their own, if that was
+ * within `offeredGamesTtlMs` and they can still join them. Shown to the AI on
+ * later turns, since the offer itself was only in a tool result.
+ */
+export async function offeredGames(deps: Deps, user: User): Promise<SimilarGame[]> {
+  const { offeredGameIds: ids, offeredGamesAt: at } = user;
+  if (!ids || !at) return [];
+  if (deps.clock.now().getTime() - at.getTime() > deps.settings.offeredGamesTtlMs) return [];
+  const games: SimilarGame[] = [];
+  for (const id of ids) {
+    const request = await deps.store.requests.findById(id);
+    const game = request ? await joinableGame(deps, user, request) : null;
+    if (game) games.push(game);
+  }
+  return games;
 }
 
 /**
@@ -468,6 +593,79 @@ export async function respondToInvite(
     outcome: 'accepted',
     groupChat: request?.groupChatId ? 'adding' : 'creating',
   };
+}
+
+export type JoinGameResult =
+  | { ok: true; outcome: 'accepted'; groupChat: 'creating' | 'adding' }
+  | {
+      ok: false;
+      reason:
+        | 'onboarding_incomplete'
+        | 'restricted'
+        | 'not_found'
+        /** It is their own game. */
+        | 'own_game'
+        | 'already_started'
+        | 'full'
+        | 'closed'
+        /** The game is limited in a way that leaves them out. Say it is not available. */
+        | 'not_eligible'
+        /** Their UT email is not verified; the join is held and carried out when it is. */
+        | 'verify_first';
+    };
+
+/**
+ * Puts someone into another person's open game, for when they asked for the
+ * same thing and chose to join instead of filing their own. It goes through
+ * the same spot-taking as a yes to an invite, so a spot is given only if one
+ * is left, and the group chat is created or grown the same way. The row it
+ * records is marked self-joined: it was not an invite and does not count
+ * toward their daily invite limit.
+ */
+export async function joinGame(deps: Deps, user: User, requestId: string): Promise<JoinGameResult> {
+  const { store } = deps;
+  const now = deps.clock.now();
+  if (user.onboardingStep !== 'active') return { ok: false, reason: 'onboarding_incomplete' };
+  if (isRestricted(user, now)) return { ok: false, reason: 'restricted' };
+
+  const request = await store.requests.findById(requestId);
+  if (!request) return { ok: false, reason: 'not_found' };
+  if (request.requesterId === user.id) return { ok: false, reason: 'own_game' };
+  if (request.startsAt.getTime() <= now.getTime()) return { ok: false, reason: 'already_started' };
+  if (request.status === 'filled') return { ok: false, reason: 'full' };
+  if (request.status !== 'open') return { ok: false, reason: 'closed' };
+  // The same rule as who is invited, so nobody who asked for their own gender
+  // lands in a mixed game and nobody else lands in a same-gender one.
+  if (!canJoinGame(request.onlyGender, user.gender, user.genderPreference)) {
+    return { ok: false, reason: 'not_eligible' };
+  }
+
+  // A group chat shares phone numbers, so only a verified student joins. The
+  // join is held and carried out when they press the button in the email.
+  if (!user.emailVerifiedAt) {
+    await store.users.update(user.id, { heldAction: { kind: 'join', requestId } });
+    return { ok: false, reason: 'verify_first' };
+  }
+
+  // An invite they already hold to this game is simply answered yes.
+  const existing = await store.invites.find(requestId, user.id);
+  if (!existing) {
+    await store.invites.createMany(
+      requestId,
+      [{ userId: user.id, matchedInterest: true, selfJoined: true }],
+      0,
+      now,
+    );
+  }
+  const result = await respondToInvite(deps, user, requestId, true);
+  if (result.ok && result.outcome === 'accepted') {
+    await store.users.update(user.id, { offeredGameIds: null, offeredGamesAt: null });
+    return result;
+  }
+  const reason = result.ok ? 'closed' : result.reason === 'full' ? 'full' : 'closed';
+  // The row was only a way in; left as unanswered it would read as an invite.
+  if (!existing) await store.invites.setStatus(requestId, user.id, 'missed', now);
+  return { ok: false, reason };
 }
 
 /**

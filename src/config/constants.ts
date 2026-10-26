@@ -42,6 +42,13 @@ export const DEFAULT_SETTINGS = {
    * person already has going (looking or filled) is treated as a repeat.
    */
   duplicateRequestWindowMs: 30 * MINUTE,
+  /**
+   * Most open games of the same activity offered to someone about to file
+   * their own, earliest filed first. See docs/decisions/0015.
+   */
+  similarGamesOffered: 3,
+  /** How long those offered games stay in the AI's view, so a later "yeah" can join one. */
+  offeredGamesTtlMs: 1 * HOUR,
   /** How far ahead a request may be scheduled. */
   requestMaxAheadMs: 7 * 24 * HOUR,
   /** Longest event name ("texas vs ou game"). Longer ones are cut at a word. */

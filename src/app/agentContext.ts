@@ -11,12 +11,13 @@ import type { HeldAction, RequestStatus, User } from '../domain/types.js';
 import type { AgentTurn, AgentTrigger, TranscriptLine } from '../ports/services.js';
 import type { Deps } from './deps.js';
 import { freshPendingRequest } from './onboarding.js';
-import { summarizeRequest } from './requests.js';
+import { offeredGames, summarizeRequest } from './requests.js';
 
 /** A held action as the AI reads it: the plan they filed, or the game they said yes to. */
 function describeHeld(deps: Deps, held: HeldAction | null): Record<string, unknown> | null {
   if (!held) return null;
   if (held.kind === 'accept') return { kind: 'yes_to_invite', request_id: held.requestId };
+  if (held.kind === 'join') return { kind: 'joining_game', request_id: held.requestId };
   return {
     kind: 'request',
     activity_casual: activityPhrase(held.activity, held.event, held.customActivity),
@@ -133,6 +134,9 @@ export async function buildState(deps: Deps, user: User): Promise<Record<string,
       ended: endedAs(request.status),
     })),
     pending_checkins: checkins,
+    // Someone else's games they were just offered instead of filing their own
+    // (create_request said similar_game_open). A "yeah" means join_game.
+    games_offered: await offeredGames(deps, user),
   };
 }
 

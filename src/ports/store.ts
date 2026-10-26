@@ -48,6 +48,8 @@ export interface UserStore {
         | 'pendingRequestAt'
         | 'nameChangedAt'
         | 'heldAction'
+        | 'offeredGameIds'
+        | 'offeredGamesAt'
         | 'restrictedUntil'
         | 'restrictedAt'
         | 'restrictedReason'
@@ -167,6 +169,16 @@ export interface RequestStore {
    * false if it was neither (already cancelled, or closed at its start).
    */
   cancel(id: string, at: Date): Promise<boolean>;
+  /**
+   * Everyone's requests for this activity that are still looking and start
+   * between `from` and `to`, earliest filed first. Used to offer someone a
+   * game already going instead of filing a second one.
+   */
+  listOpenForActivityStartingBetween(
+    activity: MeetupRequest['activity'],
+    from: Date,
+    to: Date,
+  ): Promise<MeetupRequest[]>;
   /** This user's own requests that are looking or full and start after `from`. */
   listUpcomingByRequester(userId: string, from: Date): Promise<MeetupRequest[]>;
   /**
@@ -195,7 +207,8 @@ export interface InviteWithRequest {
 export interface InviteStore {
   createMany(
     requestId: string,
-    invitees: { userId: string; matchedInterest: boolean }[],
+    /** selfJoined: they joined on their own; see `Invite.selfJoined`. */
+    invitees: { userId: string; matchedInterest: boolean; selfJoined?: boolean }[],
     wave: number,
     sentAt: Date,
   ): Promise<void>;

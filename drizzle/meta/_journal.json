@@ -134,6 +134,13 @@
       "when": 1792798632389,
       "tag": "0018_drop_gender_poll",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1792996115916,
+      "tag": "0019_join_existing_game",
+      "breakpoints": true
     }
   ]
 }

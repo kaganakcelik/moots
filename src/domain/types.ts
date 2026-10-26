@@ -36,7 +36,9 @@ export type HeldAction =
       event: string | null;
       note: string | null;
     }
-  | { kind: 'accept'; requestId: string };
+  | { kind: 'accept'; requestId: string }
+  /** Joining someone else's open game instead of filing their own. */
+  | { kind: 'join'; requestId: string };
 
 /**
  * How urgently moots should nudge if a text it sent goes unanswered.
@@ -70,6 +72,9 @@ export interface User {
   /** When a signed-up user last changed their name, for the change limit. */
   nameChangedAt: Date | null;
   heldAction: HeldAction | null;
+  /** Other people's games they were last offered to join instead of filing their own. */
+  offeredGameIds: string[] | null;
+  offeredGamesAt: Date | null;
   /** Set only by the team. While in the future, their texts are ignored and they are never invited. */
   restrictedUntil: Date | null;
   restrictedAt: Date | null;
@@ -159,6 +164,12 @@ export interface Invite {
   wave: number;
   /** False when they did not list the activity and were asked whether they would try it. */
   matchedInterest: boolean;
+  /**
+   * True when they joined on their own (asked for the same thing and took a
+   * spot in this game) rather than being invited. Not counted against the
+   * daily invite limit.
+   */
+  selfJoined: boolean;
   status: InviteStatus;
   sentAt: Date;
   respondedAt: Date | null;

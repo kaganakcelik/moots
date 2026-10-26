@@ -7,7 +7,13 @@ import {
   hasBlockedName,
   looksPrivate,
 } from '../../src/domain/contentFilter.js';
-import { deferPastQuietHours, describeWhen, isQuietTime } from '../../src/domain/time.js';
+import { canJoinGame } from '../../src/domain/gender.js';
+import {
+  deferPastQuietHours,
+  describeWhen,
+  isQuietTime,
+  isSameLocalDay,
+} from '../../src/domain/time.js';
 import type { Candidate } from '../../src/domain/types.js';
 import { parseUtEmail } from '../../src/domain/utEmail.js';
 
@@ -318,5 +324,34 @@ describe('content filter (layer 1)', () => {
     ]) {
       expect(looksPrivate(place), place).toBe(false);
     }
+  });
+});
+
+describe('isSameLocalDay', () => {
+  const tz = 'America/Chicago';
+  it('compares calendar days in the local zone, not UTC', () => {
+    // 11pm and 1am Austin time straddle local midnight but share a UTC day...
+    expect(
+      isSameLocalDay(new Date('2026-10-13T04:00:00Z'), new Date('2026-10-13T06:00:00Z'), tz),
+    ).toBe(false);
+    // ...while 9am and 11pm Austin time fall on different UTC days.
+    expect(
+      isSameLocalDay(new Date('2026-10-12T14:00:00Z'), new Date('2026-10-13T04:00:00Z'), tz),
+    ).toBe(true);
+  });
+});
+
+describe('canJoinGame', () => {
+  it('lets only that gender into a same-gender game', () => {
+    expect(canJoinGame('female', 'female', 'any')).toBe(true);
+    expect(canJoinGame('female', 'female', 'same')).toBe(true);
+    expect(canJoinGame('female', 'male', 'any')).toBe(false);
+    expect(canJoinGame('female', null, null)).toBe(false);
+  });
+  it('keeps anyone who wants their own gender only out of a mixed game', () => {
+    expect(canJoinGame(null, 'male', 'any')).toBe(true);
+    expect(canJoinGame(null, 'undisclosed', 'any')).toBe(true);
+    expect(canJoinGame(null, null, null)).toBe(true);
+    expect(canJoinGame(null, 'male', 'same')).toBe(false);
   });
 });

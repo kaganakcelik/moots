@@ -20,3 +20,4 @@ Add a new numbered file when you make a decision of that kind. Do not edit an ol
 | [0012](0012-team-only-restrictions.md)                      | The team can restrict a user; nothing else can                              |
 | [0013](0013-interest-categories-by-poll.md)                 | Interests are four broad categories, picked in an iMessage poll             |
 | [0014](0014-gender-preference.md)                           | Ask gender and who they want to meet; never mix someone who asked not to be |
+| [0015](0015-offer-the-game-already-going.md)                | Offer the game already going before filing a second one                     |

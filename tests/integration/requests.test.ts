@@ -170,6 +170,7 @@ describe('requests', () => {
         spots: 3,
         startsAt: TONIGHT,
         location: 'greg',
+        fileAnyway: true,
       });
       await app.worker.runUntilIdle();
     }

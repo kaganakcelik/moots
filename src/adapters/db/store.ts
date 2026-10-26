@@ -251,6 +251,19 @@ function requestStore(db: Db): RequestStore {
         .returning({ id: requests.id });
       return rows.length > 0;
     },
+    listOpenForActivityStartingBetween: (activity, from, to) =>
+      db
+        .select()
+        .from(requests)
+        .where(
+          and(
+            eq(requests.activity, activity),
+            eq(requests.status, 'open'),
+            gte(requests.startsAt, from),
+            lte(requests.startsAt, to),
+          ),
+        )
+        .orderBy(asc(requests.createdAt)),
     listUpcomingByRequester: (userId, from) =>
       db
         .select()
@@ -299,11 +312,12 @@ function inviteStore(db: Db): InviteStore {
       await db
         .insert(invites)
         .values(
-          invitees.map(({ userId, matchedInterest }) => ({
+          invitees.map(({ userId, matchedInterest, selfJoined }) => ({
             requestId,
             userId,
             wave,
             matchedInterest,
+            selfJoined: selfJoined ?? false,
             sentAt,
           })),
         )
@@ -419,16 +433,23 @@ function inviteStore(db: Db): InviteStore {
       const ids = eligible.map((r) => r.userId).filter((id) => !invited.has(id));
       if (ids.length === 0) return [];
 
+      // Games they joined on their own were not invites, so they count toward neither.
       const [recent, last] = await Promise.all([
         db
           .select({ userId: invites.userId, n: count() })
           .from(invites)
-          .where(and(inArray(invites.userId, ids), gte(invites.sentAt, since)))
+          .where(
+            and(
+              inArray(invites.userId, ids),
+              gte(invites.sentAt, since),
+              eq(invites.selfJoined, false),
+            ),
+          )
           .groupBy(invites.userId),
         db
           .select({ userId: invites.userId, at: max(invites.sentAt) })
           .from(invites)
-          .where(inArray(invites.userId, ids))
+          .where(and(inArray(invites.userId, ids), eq(invites.selfJoined, false)))
           .groupBy(invites.userId),
       ]);
       const recentBy = new Map(recent.map((r) => [r.userId, r.n]));

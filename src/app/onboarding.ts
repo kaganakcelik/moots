@@ -24,7 +24,13 @@ import type { Deps } from './deps.js';
 import { screenForOthers } from './moderation.js';
 import { sendText } from './outbox.js';
 import { activityPhrase } from '../domain/activities.js';
-import { createRequest, releaseSpotsOnOptOut, respondToInvite, whenText } from './requests.js';
+import {
+  createRequest,
+  joinGame,
+  releaseSpotsOnOptOut,
+  respondToInvite,
+  whenText,
+} from './requests.js';
 
 /** Only the hash of a link token is ever stored. */
 function hashToken(token: string): string {
@@ -237,8 +243,11 @@ async function carryOutHeldAction(
   held: HeldAction | null,
 ): Promise<string> {
   if (!held) return copy.VERIFIED;
-  if (held.kind === 'accept') {
-    const result = await respondToInvite(deps, user, held.requestId, true);
+  if (held.kind === 'accept' || held.kind === 'join') {
+    const result =
+      held.kind === 'accept'
+        ? await respondToInvite(deps, user, held.requestId, true)
+        : await joinGame(deps, user, held.requestId);
     return result.ok ? copy.VERIFIED_JOINING : copy.VERIFIED_GAME_GONE;
   }
   const result = await createRequest(deps, user, {
@@ -249,6 +258,8 @@ async function carryOutHeldAction(
     location: held.location,
     event: held.event,
     note: held.note,
+    // They were offered any game already going before this was held.
+    fileAnyway: true,
   });
   if (!result.ok) return copy.VERIFIED_REQUEST_FAILED;
   const request = await deps.store.requests.findById(result.requestId);

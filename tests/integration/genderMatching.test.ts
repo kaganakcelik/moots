@@ -32,6 +32,8 @@ describe('who is invited, by gender preference', () => {
       spots: 10,
       startsAt: TONIGHT,
       location: 'greg',
+      // Each call is a fresh requester while the earlier games are still open.
+      fileAnyway: true,
     });
     if (!result.ok) throw new Error(result.reason);
     await app.worker.runUntilIdle();

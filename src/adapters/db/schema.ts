@@ -60,6 +60,10 @@ export const users = pgTable('users', {
   // What an unverified user tried to do (file a request, say yes), carried out
   // when they verify. See HeldAction.
   heldAction: jsonb('held_action').$type<HeldAction>(),
+  // Other people's games they were just offered instead of filing their own,
+  // so a "yeah" on the next text can join one. See docs/decisions/0015.
+  offeredGameIds: jsonb('offered_game_ids').$type<string[]>(),
+  offeredGamesAt: instant('offered_games_at'),
   // Set only by the team (admin endpoints), never by the AI or the user. While
   // in the future, moots ignores their texts and never invites them.
   restrictedUntil: instant('restricted_until'),
@@ -199,6 +203,9 @@ export const invites = pgTable(
     // False when they had not listed the activity and were asked to try it.
     // Decides the invite wording, and whether a yes adds the activity to their interests.
     matchedInterest: boolean('matched_interest').notNull().default(true),
+    // True when they asked for the same thing and joined this game instead of
+    // filing their own. Not an invite, so it does not count toward the daily limit.
+    selfJoined: boolean('self_joined').notNull().default(false),
     status: text('status').$type<InviteStatus>().notNull().default('sent'),
     sentAt: instant('sent_at').notNull(),
     respondedAt: instant('responded_at'),

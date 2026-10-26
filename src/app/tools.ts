@@ -93,7 +93,15 @@ const handlers: Handlers = {
       location: input.location,
       event: input.event ?? null,
       note: input.note ?? null,
+      fileAnyway: input.file_anyway ?? false,
     });
+    if (!result.ok && result.reason === 'similar_game_open') {
+      return {
+        ...result,
+        instruction:
+          "Nothing was filed. Someone already has this going that day. In one short text, offer the first game in games: the organizer's first name, when and where, and ask whether they want to just join that (level 2 if it is today, else 1). If already_invited is true, say they already have an invite to it. If they say yes, call join_game with its request_id. If they want their own anyway, call create_request again with the same details and file_anyway true.",
+      };
+    }
     // The model skipped this in about half of runs when left to infer it from
     // the counts, so the result says it outright.
     if (result.ok && result.interestedPeople === 0 && result.eligiblePeople > 0) {
@@ -124,6 +132,8 @@ const handlers: Handlers = {
   },
 
   leave_game: (deps, user, input) => requests.leaveGame(deps, user, input.request_id),
+
+  join_game: (deps, user, input) => requests.joinGame(deps, user, input.request_id),
 
   respond_to_invite: (deps, user, input) =>
     requests.respondToInvite(deps, user, input.request_id, input.accept),

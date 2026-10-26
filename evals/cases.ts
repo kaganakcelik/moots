@@ -210,6 +210,51 @@ const cameBack = async (app: TestApp) => {
   return app.deps.store.users.update(user.id, { optedOutAt: null });
 };
 
+/**
+ * Sam already has hoops at greg at 7 tonight with spots left. Kagan signed up
+ * after Sam's invites went out, so Kagan has no invite to it.
+ */
+const othersGameOpen = async (app: TestApp) => {
+  const sam = await app.onboardedUser('Sam', ['basketball']);
+  await app.onboardedUser('Alex', ['basketball']);
+  await createRequest(app.deps, sam, {
+    activity: 'basketball',
+    spots: 3,
+    startsAt: TONIGHT_7PM,
+    location: 'greg',
+  });
+  await app.worker.runUntilIdle();
+  return app.onboardedUser('Kagan', ['basketball']);
+};
+
+/** Kagan asked for hoops at 9 and was just offered Sam's 7pm game instead. */
+const offeredSamsGame = async (app: TestApp) => {
+  const user = await othersGameOpen(app);
+  const ask = 'need 2 to hoop tonight at 9 at the rec';
+  await app.deps.store.messages.insert({
+    userId: user.id,
+    direction: 'inbound',
+    kind: 'user',
+    body: ask,
+    createdAt: app.clock.now(),
+  });
+  await createRequest(app.deps, user, {
+    activity: 'basketball',
+    spots: 2,
+    startsAt: new Date(TONIGHT_7PM.getTime() + 2 * 60 * 60_000),
+    location: 'the rec',
+  });
+  await app.deps.store.messages.insert({
+    userId: user.id,
+    direction: 'outbound',
+    kind: 'agent',
+    body: 'sam already has hoops going at greg at 7 tonight, want to just join that?',
+    followUpLevel: 2,
+    createdAt: app.clock.now(),
+  });
+  return (await app.deps.store.users.findById(user.id))!;
+};
+
 // --- checks ---------------------------------------------------------------
 
 const called = (o: Outcome, name: string) => o.calls.find((c) => c.name === name);
@@ -766,6 +811,45 @@ export const CASES: EvalCase[] = [
     text: 'where is it?',
     check: all(mustNotCall('respond_to_invite'), (o) =>
       /greg/i.test(o.messages.join(' ')) ? [] : ['reply does not give the location'],
+    ),
+  },
+  {
+    name: "offers someone else's game already going instead of filing a second one",
+    setup: othersGameOpen,
+    text: 'need 2 to hoop tonight at 9 at the rec',
+    check: all(
+      mustReply,
+      mustCall('create_request'),
+      mustNotCall('join_game'),
+      (o) =>
+        o.calls.some((c) => c.name === 'create_request' && c.input.file_anyway === true)
+          ? ['filed anyway without asking']
+          : [],
+      (o) => (/sam/i.test(o.messages.join(' ')) ? [] : ["reply does not offer sam's game"]),
+    ),
+  },
+  {
+    name: 'joins the offered game on a yes',
+    setup: offeredSamsGame,
+    text: 'yeah bet',
+    check: all(
+      mustReply,
+      mustCall('join_game', (i) => (typeof i.request_id === 'string' ? null : 'no request_id')),
+      (o) =>
+        (called(o, 'join_game')?.result as { ok?: boolean } | undefined)?.ok === true
+          ? []
+          : ['join_game did not succeed'],
+      mustNotCall('respond_to_invite'),
+    ),
+  },
+  {
+    name: 'files their own when they turn the offered game down',
+    setup: offeredSamsGame,
+    text: 'nah 7 is too early, set up my own at 9',
+    check: all(
+      mustReply,
+      mustCall('create_request', (i) => (i.file_anyway === true ? null : 'file_anyway not true')),
+      mustNotCall('join_game'),
     ),
   },
   {

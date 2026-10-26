@@ -79,6 +79,7 @@ Variations:
 - **Everyone who can be asked has been.** Kagan gets one heads-up: "asked everyone who's around for hoops, 1 in so far. i'll keep looking till 7pm tonight." moots looks again every hour, since people sign up and daily invite limits reset.
 - **Start time reached with some spots filled.** The request closes as `partial`. The group chat already exists, so nothing is sent. A smaller game beats none.
 - **Start time reached with nobody in.** Kagan gets "no takers for hoops 7pm tonight, sorry. want me to try another time?"
+- **Someone else already has it going that day** ("need 2 for hoops tonight at 9" while Sam's hoops at greg at 7 tonight has spots left). Nothing is filed; moots offers Sam's game first: "sam already has hoops going at greg at 7 tonight, want to just join that?". A yes puts them straight into Sam's game and group chat, with the usual join line; it does not count as one of their daily invites. A no ("i want my own at 9") files theirs as normal. Same activity and same day is enough; time and place don't need to match. Only games they could join are offered, earliest filed first. See [decision 0015](decisions/0015-offer-the-game-already-going.md).
 - **Something not on the list** ("need 2 for a jam session"). Filed as an off-list activity; people whose typed interests fit (guitar, jamming) are asked first, then everyone else with the "try it" invite. A yes saves it as their interest.
 - **A home as the place** ("my apartment", a dorm room). Nothing is filed; moots asks for a public or shared spot, like the rec or a dorm lounge.
 - **Something that can't go to other students** (innuendo, drugs, slurs, a hookup). Nothing is filed, moots asks them to put it differently, and the team gets a flag. See "What is checked" below.
@@ -98,7 +99,7 @@ Someone can be invited to a request only if all of these hold:
 - They finished onboarding.
 - They have not opted out.
 - They are not the requester and have not already been invited to this request.
-- They have received fewer than 4 invites in the past 24 hours.
+- They have received fewer than 4 invites in the past 24 hours. Games they joined on their own (see above) don't count.
 
 Among those, the order is:
 

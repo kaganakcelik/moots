@@ -98,7 +98,18 @@ export const TOOLS = {
         .describe(
           "Other specifics the people invited should know, quoted to them as the requester's words: level, what to bring, plans like tailgating first. A few words. Not the game name (that goes in event). No links, prices or contact details.",
         ),
+      file_anyway: z
+        .boolean()
+        .optional()
+        .describe(
+          'Only after a similar_game_open result, when they said they want their own instead of joining. Leave out otherwise.',
+        ),
     }),
+  },
+  join_game: {
+    description:
+      "Put the user into someone else's open game, using a request_id from a similar_game_open result or games_offered, once they say they want to join it. Takes a spot if one is left and adds them to that game's group chat. The result says what happened.",
+    input: z.object({ request_id: z.string() }),
   },
   cancel_request: {
     description:

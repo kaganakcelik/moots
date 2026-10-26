@@ -34,3 +34,16 @@ export function requestOnlyGender(
 ): 'male' | 'female' | null {
   return effectivePreference(gender, preference) === 'same' ? (gender as 'male' | 'female') : null;
 }
+
+/**
+ * Whether someone may be in a game limited to `onlyGender` (null: mixed),
+ * by the same rule that decides who is invited: a same-gender game takes only
+ * that gender, and a mixed one only people fine with mixed.
+ */
+export function canJoinGame(
+  onlyGender: 'male' | 'female' | null,
+  gender: Gender | null,
+  preference: GenderPreference | null,
+): boolean {
+  return onlyGender ? gender === onlyGender : preference !== 'same';
+}

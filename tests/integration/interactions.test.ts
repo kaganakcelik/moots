@@ -37,6 +37,8 @@ describe('feature interactions', () => {
       spots: 2,
       startsAt: TONIGHT,
       location: 'greg',
+      // These tests have several people asking for hoops at once on purpose.
+      fileAnyway: true,
       ...input,
     });
     if (!result.ok) throw new Error(`request not created: ${result.reason}`);

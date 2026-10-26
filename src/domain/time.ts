@@ -104,6 +104,13 @@ export function describeWhen(when: Date, now: Date, timeZone: string): string {
   return `${FULL_WEEKDAY[w.weekday] ?? w.weekday} at ${clock}`;
 }
 
+/** True when both instants fall on the same calendar day in `timeZone`. */
+export function isSameLocalDay(a: Date, b: Date, timeZone: string): boolean {
+  const x = localParts(a, timeZone);
+  const y = localParts(b, timeZone);
+  return x.year === y.year && x.month === y.month && x.day === y.day;
+}
+
 /** A full local timestamp for the agent's context, e.g. "Mon 2026-10-12 18:05". */
 export function localStamp(date: Date, timeZone: string): string {
   const p = localParts(date, timeZone);
