@@ -39,7 +39,12 @@ export interface HttpOptions {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const AdminSendBody = z.object({ phone: z.string(), body: z.string() });
+const AdminSendBody = z.object({
+  phone: z.string(),
+  body: z.string(),
+  /** Follow the text with a fresh signup interests poll. */
+  interests_poll: z.boolean().optional(),
+});
 /** From curl as JSON, or from the user page's form, where every value is a string. */
 const RestrictBody = z.object({
   days: z.union([z.literal('indefinite'), z.coerce.number().int()]),
@@ -159,12 +164,19 @@ export function createHttpApp(options: HttpOptions): Hono {
   app.post('/admin/send', async (c) => {
     const parsed = AdminSendBody.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ ok: false, reason: 'invalid_body' }, 400);
-    const result = await sendAdminText(deps, parsed.data.phone, parsed.data.body);
+    const result = await sendAdminText(deps, parsed.data.phone, parsed.data.body, {
+      interestsPoll: parsed.data.interests_poll ?? false,
+    });
     if (result.ok) {
       deps.log.info({ phone: parsed.data.phone }, 'admin text sent');
       return c.json(result);
     }
-    const status = { invalid_body: 400, unknown_user: 404, opted_out: 409 } as const;
+    const status = {
+      invalid_body: 400,
+      unknown_user: 404,
+      opted_out: 409,
+      not_awaiting_interests: 409,
+    } as const;
     return c.json(result, status[result.reason]);
   });
 

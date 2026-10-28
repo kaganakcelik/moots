@@ -99,6 +99,36 @@ describe('http', () => {
         expect(app.messaging.textsTo(PHONE)).toEqual([NOTE]);
       });
 
+      it('can follow the text with a fresh interests poll, for someone on that step', async () => {
+        const { user } = await app.deps.store.users.findOrCreateByPhone(PHONE, app.clock.now());
+        await app.deps.store.users.update(user.id, {
+          onboardingStep: 'awaiting_interests',
+          interestsPollId: 'old-poll',
+          pollChoices: ['sports'],
+        });
+        const response = await send({ phone: PHONE, body: NOTE, interests_poll: true });
+        expect(response.status).toBe(200);
+        expect(app.messaging.textsTo(PHONE)).toEqual([NOTE]);
+        const poll = app.messaging.polls.filter((p) => p.to === PHONE);
+        expect(poll).toHaveLength(1);
+        const after = (await app.deps.store.users.findById(user.id))!;
+        expect(after.interestsPollId).toBe(poll[0]!.id);
+        expect(after.pollChoices).toEqual([]);
+
+        // Neither the text nor the poll is nudged.
+        await app.advance(12 * 60 * MINUTE);
+        expect(app.messaging.textsTo(PHONE)).toEqual([NOTE]);
+        expect(app.messaging.polls).toHaveLength(1);
+      });
+
+      it('refuses the poll for someone not on the interests step, sending nothing', async () => {
+        await app.deps.store.users.findOrCreateByPhone(PHONE, app.clock.now());
+        const response = await send({ phone: PHONE, body: NOTE, interests_poll: true });
+        expect(response.status).toBe(409);
+        expect(app.messaging.texts).toHaveLength(0);
+        expect(app.messaging.polls).toHaveLength(0);
+      });
+
       it('needs the token', async () => {
         await app.deps.store.users.findOrCreateByPhone(PHONE, app.clock.now());
         expect((await send({ phone: PHONE, body: NOTE }, 'nope')).status).toBe(401);

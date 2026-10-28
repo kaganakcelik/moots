@@ -14,28 +14,40 @@ import { createHash } from 'node:crypto';
 import type { Deps } from './deps.js';
 import { conversationLock, JOB_KINDS } from './jobs.js';
 import { sendText } from './outbox.js';
+import { resendInterestsPoll } from './signupPolls.js';
 import { cancelRequest } from './requests.js';
 
 /** Long enough for a real note, short enough to stay one text. */
 const ADMIN_TEXT_MAX_CHARS = 500;
 
 export type AdminSendResult =
-  { ok: true } | { ok: false; reason: 'unknown_user' | 'opted_out' | 'invalid_body' };
+  | { ok: true }
+  | {
+      ok: false;
+      /** not_awaiting_interests: interestsPoll was asked for someone not on that step. */
+      reason: 'unknown_user' | 'opted_out' | 'invalid_body' | 'not_awaiting_interests';
+    };
 
 /**
  * Sends one text from moots to an existing user. Never creates a user and
- * never schedules a nudge.
+ * never schedules a nudge. With `interestsPoll`, a fresh signup interests
+ * poll follows the text, for reminding someone stuck on that step.
  */
 export async function sendAdminText(
   deps: Deps,
   phone: string,
   body: string,
+  { interestsPoll = false }: { interestsPoll?: boolean } = {},
 ): Promise<AdminSendResult> {
   const text = body.trim();
   if (!text || text.length > ADMIN_TEXT_MAX_CHARS) return { ok: false, reason: 'invalid_body' };
   const user = await deps.store.users.findByPhone(phone.trim());
   if (!user) return { ok: false, reason: 'unknown_user' };
   if (user.optedOutAt) return { ok: false, reason: 'opted_out' };
+  // Checked before sending, so a wrong target gets neither the text nor the poll.
+  if (interestsPoll && user.onboardingStep !== 'awaiting_interests') {
+    return { ok: false, reason: 'not_awaiting_interests' };
+  }
 
   // The same text to the same person within a minute is a retried request,
   // not a second message, so the provider drops it.
@@ -46,6 +58,7 @@ export async function sendAdminText(
     level: 0,
     idempotencyKey: `admin:${user.id}:${digest}:${minute}`,
   });
+  if (interestsPoll) await resendInterestsPoll(deps, user);
   return { ok: true };
 }
 

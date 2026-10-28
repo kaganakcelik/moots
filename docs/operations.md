@@ -110,6 +110,8 @@ curl -X POST https://go.bemoots.com/admin/send \
 
 It returns `{"ok":true}`, or 404 `unknown_user`, 409 `opted_out`, or 400 `invalid_body`. The same text to the same person within a minute is sent once, so a retried command does not double-text.
 
+For someone stuck on the interests step, add `"interests_poll":true` to follow the text with a fresh interests poll. It replaces their old poll (taps on that stop counting) and is not nudged either. It is refused with 409 `not_awaiting_interests`, sending nothing, for anyone on another step.
+
 ### Reading the metrics
 
 | Field                                                         | Tells you                                                      |

@@ -38,18 +38,34 @@ export async function sendSignupPollIfDue(deps: Deps, user: User): Promise<void>
   }
 }
 
+/**
+ * Sends a fresh interests poll to someone still on that step, replacing any
+ * earlier one (taps on the old poll stop counting). For the team's reminders
+ * to people who stalled, often before the poll existed. Never nudges.
+ */
+export async function resendInterestsPoll(deps: Deps, user: User): Promise<void> {
+  const options = INTEREST_CATEGORY_IDS.map((c) => INTEREST_CATEGORIES[c].label);
+  const minute = Math.floor(deps.clock.now().getTime() / 60_000);
+  const id = await sendPoll(deps, user, 'interests', copy.POLL_TITLE, options, {
+    level: 0,
+    key: `interests-poll:${user.id}:${minute}`,
+  });
+  if (id) await deps.store.users.update(user.id, { interestsPollId: id, pollChoices: [] });
+}
+
 async function sendPoll(
   deps: Deps,
   user: User,
   which: 'interests',
   title: string,
   options: string[],
+  // No answer at signup is worth one nudge, hours later, about the same question.
+  { level = 1, key = `${which}-poll:${user.id}` }: { level?: 0 | 1; key?: string } = {},
 ): Promise<string | null> {
   const sent = await sendText(deps, user, `(poll) ${title}: ${options.join(' / ')}`, {
     kind: 'template',
-    // No answer is worth one nudge, hours later, about the same question.
-    level: 1,
-    idempotencyKey: `${which}-poll:${user.id}`,
+    level,
+    idempotencyKey: key,
     poll: { title, options },
   });
   return sent?.providerMessageId ?? null;
