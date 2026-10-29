@@ -245,6 +245,24 @@ export async function handleInbound(deps: Deps, event: InboundPayload): Promise<
   } finally {
     await setTyping(deps, user, false);
   }
+  // After the reply, so it never slows one down.
+  await setChatBackground(deps, user);
+}
+
+/**
+ * Puts the chosen background on their chat with moots, once per person, and
+ * again only if the setting changes. Cosmetic, so a failure is logged and
+ * tried again on their next text.
+ */
+async function setChatBackground(deps: Deps, user: User): Promise<void> {
+  const preset = deps.settings.chatBackground;
+  if (!preset || user.chatBackground === preset) return;
+  try {
+    await deps.messaging.setChatBackground(user.phone, preset, user.linePhone);
+    await deps.store.users.update(user.id, { chatBackground: preset });
+  } catch (error) {
+    deps.log.warn({ userId: user.id, err: String(error) }, 'could not set chat background');
+  }
 }
 
 /** Shows or hides the typing indicator. Cosmetic, so a failure is logged and ignored. */

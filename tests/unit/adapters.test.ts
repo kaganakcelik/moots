@@ -183,7 +183,7 @@ describe('PhotonMessaging', () => {
   /** Records what the adapter asked the SDK to do. */
   const fakeTransport = () => {
     const calls: {
-      op: 'direct' | 'group' | 'add' | 'post' | 'typing' | 'remove';
+      op: 'direct' | 'group' | 'add' | 'post' | 'typing' | 'remove' | 'background';
       to: string | string[];
       body: string;
       line: string | null;
@@ -212,6 +212,10 @@ describe('PhotonMessaging', () => {
       },
       setTyping: (to, typing, line) => {
         calls.push({ op: 'typing', to, body: String(typing), line });
+        return Promise.resolve();
+      },
+      setBackground: (to, preset, line) => {
+        calls.push({ op: 'background', to, body: preset, line });
         return Promise.resolve();
       },
     };
@@ -277,6 +281,13 @@ describe('PhotonMessaging', () => {
       { op: 'typing', to: '+1', body: 'true', line: '+15125559999' },
       { op: 'typing', to: '+1', body: 'false', line: '+15125559999' },
     ]);
+  });
+
+  it("sets the background on the person's chat, from their line", async () => {
+    const { calls, transport } = fakeTransport();
+    const photon = new PhotonMessaging({ transport, lineType: 'shared' });
+    await photon.setChatBackground('+1', 'skyHaze', '+15125559999');
+    expect(calls).toEqual([{ op: 'background', to: '+1', body: 'skyHaze', line: '+15125559999' }]);
   });
 
   it('adds to and posts in a real group chat from its line', async () => {

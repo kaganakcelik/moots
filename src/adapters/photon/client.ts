@@ -18,7 +18,7 @@
  */
 import type { Messaging, SentMessage } from '../../ports/services.js';
 
-/** The two SDK operations moots needs, implemented over a live Spectrum instance in main.ts. */
+/** The SDK operations moots needs, implemented over a live Spectrum instance in main.ts. */
 export interface PhotonTransport {
   /** Sends a text in the one-to-one chat with `to`. Returns the message id, if any. */
   sendDirect(to: string, body: string, line: string | null): Promise<string | null>;
@@ -33,6 +33,8 @@ export interface PhotonTransport {
   createGroup(to: string[], body: string, line: string | null): Promise<string>;
   /** Shows or hides the typing indicator in the one-to-one chat with `to`. */
   setTyping(to: string, typing: boolean, line: string | null): Promise<void>;
+  /** Sets one of Messages' built-in backgrounds on the one-to-one chat with `to`. */
+  setBackground(to: string, preset: string, line: string | null): Promise<void>;
   /** Takes one person out of an existing group chat. */
   removeMember(chatId: string, phone: string, line: string | null): Promise<void>;
   /** Adds one person to an existing group chat. */
@@ -122,6 +124,10 @@ export class PhotonMessaging implements Messaging {
 
   setTyping(to: string, typing: boolean, line: string | null = null): Promise<void> {
     return this.options.transport.setTyping(to, typing, line);
+  }
+
+  setChatBackground(to: string, preset: string, line: string | null = null): Promise<void> {
+    return this.options.transport.setBackground(to, preset, line);
   }
 
   async addToGroupChat(chatId: string, phone: string, line: string | null = null): Promise<void> {

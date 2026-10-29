@@ -61,6 +61,7 @@ Needs SDK 12.13.0 or later. On 12.10.1 every vote was dropped with a parse error
 
 - **Read receipts.** As soon as a one-to-one text is saved, moots marks it read (`message.read()`, called from `markRead` in `inbound.ts`), so the sender sees "Read". iMessage marks the whole chat read up to that text. Group messages are never marked read. A failure is logged and ignored, since the text is already saved.
 - **Typing indicator.** While the AI writes a reply to a text, the sender sees "…" (`space.startTyping()` / `stopTyping()` through the `setTyping` port, called in `handleInbound`). Not shown for nudges, which nobody is waiting on. A failure is logged and the reply still goes out.
+- **Chat background.** Each person's chat with moots gets one of Messages' built-in backgrounds (`chatBackground` in `src/config/constants.ts`, Sky Haze), sent with `space.send(background({ preset }))` through the `setChatBackground` port. It is set after the reply to their next text and recorded in `users.chat_background`, so it is set once and again only when the setting changes. A failure is logged and retried on their next text. Group chats never get one. Photon's presets: `skyDusk`, `skyHaze`, `skySunset`, `skyClear`, `skySunrise`, `skyDawn`, `waterLight`, `waterDark`, `auroraGreen`, `auroraPurple`, `auroraPink`, and `color…` gradients (`colorMango`, `colorIce`, `colorPlum`, `colorDeepSea`, …).
 - Photon also reports when people read moots' texts, but only from people who turned on "Send Read Receipts" on their iPhone. moots ignores those for now.
 
 ## Plans

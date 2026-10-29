@@ -9,7 +9,7 @@
  * public URL, so local testing works without a tunnel. See docs/photon.md.
  */
 import { poll, Spectrum } from '@spectrum-ts/core';
-import { imessage } from '@spectrum-ts/imessage';
+import { background, type BackgroundInput, imessage } from '@spectrum-ts/imessage';
 import { z } from 'zod';
 import type { PhotonTransport } from './client.js';
 import type { PhotonMessage, PhotonSpace } from './inbound.js';
@@ -86,6 +86,11 @@ export async function connectPhoton(options: {
       async setTyping(to, typing, line) {
         const space = await im.space.create(to, params(line));
         await (typing ? space.startTyping() : space.stopTyping());
+      },
+      async setBackground(to, preset, line) {
+        const space = await im.space.create(to, params(line));
+        // An unknown name is rejected by Photon, which the caller logs.
+        await space.send(background({ preset } as Extract<BackgroundInput, { preset: string }>));
       },
       async addMember(chatId, phone, line) {
         const space = await im.space.get(chatId, params(line));

@@ -58,6 +58,7 @@ export class FakeMessaging implements Messaging {
   readonly polls: { to: string; title: string; options: string[]; id: string }[] = [];
   /** Typing indicator changes, in order: who, and whether it was turned on. */
   readonly typing: { to: string; typing: boolean }[] = [];
+  readonly backgrounds: { to: string; preset: string }[] = [];
   /** Called for every text, group, add and group message, e.g. to print it in the simulator. */
   onSend: ((event: RecordedSend) => void) | null = null;
   private readonly seenKeys = new Set<string>();
@@ -115,6 +116,11 @@ export class FakeMessaging implements Messaging {
 
   setTyping(to: string, typing: boolean): Promise<void> {
     this.typing.push({ to, typing });
+    return Promise.resolve();
+  }
+
+  setChatBackground(to: string, preset: string): Promise<void> {
+    this.backgrounds.push({ to, preset });
     return Promise.resolve();
   }
 

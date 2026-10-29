@@ -55,6 +55,11 @@ export interface Messaging {
    * `to`. Best effort: a provider without it may do nothing.
    */
   setTyping(to: string, typing: boolean, line?: string | null): Promise<void>;
+  /**
+   * Sets the background of the one-to-one chat with `to` to one of Messages'
+   * built-in presets (e.g. "skyHaze"). Cosmetic: callers ignore failures.
+   */
+  setChatBackground(to: string, preset: string, line?: string | null): Promise<void>;
   /** Adds one person to an existing group chat. */
   addToGroupChat(chatId: string, phone: string, line?: string | null): Promise<void>;
   /** Takes one person out of a group chat, for someone who dropped out of a game. */

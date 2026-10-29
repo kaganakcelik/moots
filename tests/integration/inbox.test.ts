@@ -63,6 +63,42 @@ describe('inbox', () => {
     expect(app.messaging.textsTo(PHONE)).toEqual(['hey']);
   });
 
+  describe('chat background', () => {
+    it('is set on their chat after the first reply, once', async () => {
+      await receiveInbound(app.deps, inbound('evt-b1', 'hello'), {});
+      await receiveInbound(app.deps, inbound('evt-b2', 'hello again'), {});
+      await app.worker.runUntilIdle();
+      expect(app.messaging.backgrounds).toEqual([{ to: PHONE, preset: 'skyHaze' }]);
+      expect((await app.deps.store.users.findByPhone(PHONE))?.chatBackground).toBe('skyHaze');
+    });
+
+    it('is set again when the setting changes, and not at all when it is off', async () => {
+      await receiveInbound(app.deps, inbound('evt-b1', 'hello'), {});
+      await app.worker.runUntilIdle();
+      app.deps.settings.chatBackground = 'auroraPurple';
+      await receiveInbound(app.deps, inbound('evt-b2', 'hello'), {});
+      await app.worker.runUntilIdle();
+      app.deps.settings.chatBackground = null;
+      await receiveInbound(app.deps, inbound('evt-b3', 'hello'), {});
+      await app.worker.runUntilIdle();
+      expect(app.messaging.backgrounds.map((b) => b.preset)).toEqual(['skyHaze', 'auroraPurple']);
+    });
+
+    it('is tried again on the next text if it fails, without holding up the reply', async () => {
+      const setChatBackground = app.messaging.setChatBackground.bind(app.messaging);
+      app.messaging.setChatBackground = () => Promise.reject(new Error('provider down'));
+      await receiveInbound(app.deps, inbound('evt-b1', 'hello'), {});
+      await app.worker.runUntilIdle();
+      expect(app.messaging.textsTo(PHONE)).toEqual(['hey']);
+      expect((await app.deps.store.users.findByPhone(PHONE))?.chatBackground).toBeNull();
+
+      app.messaging.setChatBackground = setChatBackground;
+      await receiveInbound(app.deps, inbound('evt-b2', 'hello'), {});
+      await app.worker.runUntilIdle();
+      expect(app.messaging.backgrounds).toEqual([{ to: PHONE, preset: 'skyHaze' }]);
+    });
+  });
+
   it('drops a second delivery of the same event', async () => {
     await receiveInbound(app.deps, inbound('evt-1', 'hello'), {});
     expect(await receiveInbound(app.deps, inbound('evt-1', 'hello'), {})).toBe(false);

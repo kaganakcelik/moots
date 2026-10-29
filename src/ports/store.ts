@@ -55,6 +55,7 @@ export interface UserStore {
         | 'restrictedReason'
         | 'interestsPollId'
         | 'pollChoices'
+        | 'chatBackground'
         | 'gender'
         | 'genderPreference'
       >

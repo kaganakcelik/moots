@@ -125,6 +125,14 @@ export const DEFAULT_SETTINGS = {
 
   /** A job is retried this many times before it is marked failed and flagged. */
   jobMaxAttempts: 5,
+
+  /**
+   * The iMessage background on each person's chat with moots (one of Messages'
+   * built-in presets, e.g. skyHaze). Set once per person, on their next text;
+   * changing it here re-applies it the same way. Null leaves chats alone.
+   * Group chats never get one.
+   */
+  chatBackground: 'skyHaze' as string | null,
 };
 
 export type Settings = typeof DEFAULT_SETTINGS;

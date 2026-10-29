@@ -83,6 +83,8 @@ export interface User {
   interestsPollId: string | null;
   /** What is tapped in that poll right now, saved after a pause (`pollSettleMs`). */
   pollChoices: InterestCategory[] | null;
+  /** The background preset last set on their chat with moots. Null: none yet. */
+  chatBackground: string | null;
   /** Never shown to anyone; only decides who is invited. Null: not asked yet. */
   gender: Gender | null;
   genderPreference: GenderPreference | null;

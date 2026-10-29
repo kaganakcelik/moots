@@ -73,6 +73,9 @@ export const users = pgTable('users', {
   // tapped right now. Taps arrive one by one and are settled after a pause.
   interestsPollId: text('interests_poll_id'),
   pollChoices: jsonb('poll_choices').$type<InterestCategory[]>(),
+  // The background preset last set on their chat with moots, so it is set
+  // once, and set again only when the setting changes.
+  chatBackground: text('chat_background'),
   // Never shown to anyone; only decides who is invited (domain/gender.ts).
   gender: text('gender').$type<Gender>(),
   genderPreference: text('gender_preference').$type<GenderPreference>(),
